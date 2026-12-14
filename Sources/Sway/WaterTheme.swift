@@ -77,6 +77,13 @@ final class WaterTheme: Theme {
     private var fields: [ObstacleField] = []
     private var rings: [Ring] = []
     private lazy var ringTexture = Self.ringTexture()
+    private let seaweed = SeaweedBed()
+
+    /// Drawing order above the water.
+    private enum Layer {
+        static let seaweed: CGFloat = 1
+        static let rings: CGFloat = 5
+    }
 
     func build(in scene: SKScene) {
         self.scene = scene
@@ -96,6 +103,7 @@ final class WaterTheme: Theme {
             ] + rippleUniforms
         )
         scene.addChild(water)
+        seaweed.build(in: scene, zPosition: Layer.seaweed)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -121,7 +129,8 @@ final class WaterTheme: Theme {
         }
         writeRipples()
         animateRings(time: time)
-        return isActive
+        let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
+        return isActive || seaweedMoves
     }
 
     // MARK: - Ripples
@@ -206,6 +215,7 @@ final class WaterTheme: Theme {
                 node.position = field.center
                 node.alpha = 0
                 node.blendMode = .add
+                node.zPosition = Layer.rings
                 scene.addChild(node)
                 rings.append(Ring(node: node, phase: phase, drawnScale: 1, drawnAlpha: 0))
             }
