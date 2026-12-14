@@ -36,8 +36,13 @@ final class DesktopWindow: NSWindow {
         )
     }
 
+    /// Set SWAY_IGNORE_OCCLUSION=1 to keep rendering while the desktop is
+    /// hidden, so CPU use can be measured whatever is on screen.
+    private static let ignoresOcclusion = ProcessInfo.processInfo.environment["SWAY_IGNORE_OCCLUSION"] == "1"
+
     /// Stop rendering when nothing of the desktop is visible (full-screen apps, etc.).
     @objc private func occlusionChanged() {
+        guard !Self.ignoresOcclusion else { return }
         skView.isPaused = !occlusionState.contains(.visible)
     }
 
