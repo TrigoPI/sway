@@ -53,3 +53,28 @@ func += (lhs: inout CGVector, rhs: CGVector) {
     lhs.dx += rhs.dx
     lhs.dy += rhs.dy
 }
+
+/// The themes offered in the menu bar.
+enum ThemeKind: String, CaseIterable {
+    case dots
+
+    var title: String {
+        switch self {
+        case .dots: "Dots"
+        }
+    }
+
+    func makeTheme() -> Theme {
+        switch self {
+        case .dots: DotsTheme()
+        }
+    }
+
+    private static let defaultsKey = "theme"
+
+    /// The theme picked last, kept across launches.
+    static var saved: ThemeKind {
+        get { UserDefaults.standard.string(forKey: defaultsKey).flatMap(ThemeKind.init) ?? .dots }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
+    }
+}
