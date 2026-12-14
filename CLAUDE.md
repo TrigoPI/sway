@@ -1,21 +1,32 @@
 # Sway
 
-A live macOS wallpaper: a field of dots that sways, scatters around the mouse
-and flows around the desktop icons. It runs as a menu bar app (`LSUIElement`),
+A live macOS wallpaper that sways, makes way for the mouse and flows around
+the desktop icons, in a choice of looks (themes). It runs as a menu bar app (`LSUIElement`),
 macOS 14+, universal (arm64 + x86_64).
 
 ## Layout
 
 - `Sources/Sway/` — the whole app, Swift + AppKit + SpriteKit, no dependencies.
-  - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item,
-    rebuilds windows when screens change.
+  - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
+    (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
+    the theme change.
   - `DesktopWindow.swift` — borderless window at desktop level, above the
     system wallpaper and below Finder's icons; ignores the mouse so clicks
     reach Finder; stops rendering when occluded.
   - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
     for icon positions. Needs the Automation permission for Finder.
-  - `WallpaperScene.swift` — the SpriteKit scene: dot physics, mouse and icon
-    repulsion, adaptive frame rate.
+  - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
+    loop, mouse, icon areas, adaptive frame rate.
+  - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
+    in `UserDefaults`) and the shared `repulsion` helper.
+  - `DotsTheme.swift` — the dot field.
+  - `MonsteraTheme.swift` + `MonsteraLeaf.swift` — leaves from the edges, each
+    a damped pendulum around its stem; leaves are drawn procedurally from a
+    seed. A leaf that cannot bend off an icon fades instead.
+
+To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
+per-frame work as cheap as the dots (skip node writes that would not show)
+and report activity honestly so the frame rate can drop.
 - `Resources/Info.plist` — bundle metadata and the **version**.
 - `Resources/Icon/` — `logo.png` (source artwork) and the generated `AppIcon.icns`.
 - `scripts/build-app.sh` — builds the universal `build/Sway.app` and
