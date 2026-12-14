@@ -27,6 +27,9 @@ final class WallpaperScene: SKScene {
         var position: CGPoint
         var velocity: CGVector
         let node: SKSpriteNode
+        /// What was last written to the node, to skip writes that would not show.
+        var drawnPosition: CGPoint
+        var drawnExcitement: CGFloat
     }
 
     private enum Tuning {
@@ -39,6 +42,9 @@ final class WallpaperScene: SKScene {
         static let obstacleMargin: CGFloat = 26
         static let obstacleStrength: CGFloat = 3000
         static let swayAmplitude: CGFloat = 5
+        /// Smallest move worth sending to SpriteKit: half a pixel on Retina.
+        static let minimumMove: CGFloat = 0.25
+        static let minimumExcitementChange: CGFloat = 0.02
     }
 
     private var particles: [Particle] = []
@@ -77,7 +83,10 @@ final class WallpaperScene: SKScene {
                 node.colorBlendFactor = 1
                 node.alpha = 0.3
                 addChild(node)
-                particles.append(Particle(home: home, position: home, velocity: .zero, node: node))
+                particles.append(Particle(
+                    home: home, position: home, velocity: .zero, node: node,
+                    drawnPosition: home, drawnExcitement: 0
+                ))
             }
         }
     }
@@ -133,10 +142,19 @@ final class WallpaperScene: SKScene {
 
             // Disturbed dots glow and grow a little.
             let displacement = hypot(particle.position.x - target.x, particle.position.y - target.y)
-            let excitement = min(displacement / 40, 1)
-            particle.node.position = particle.position
-            particle.node.alpha = 0.25 + excitement * 0.75
-            particle.node.setScale(1 + excitement * 1.2)
+            // Ignore the slight lag behind the drifting target, so resting dots read as calm.
+            let excitement = displacement < 1 ? 0 : min(displacement / 40, 1)
+            if abs(particle.position.x - particle.drawnPosition.x) >= Tuning.minimumMove
+                || abs(particle.position.y - particle.drawnPosition.y) >= Tuning.minimumMove {
+                particle.node.position = particle.position
+                particle.drawnPosition = particle.position
+            }
+            if abs(excitement - particle.drawnExcitement) >= Tuning.minimumExcitementChange
+                || (excitement == 0 && particle.drawnExcitement != 0) {
+                particle.node.alpha = 0.25 + excitement * 0.75
+                particle.node.setScale(1 + excitement * 1.2)
+                particle.drawnExcitement = excitement
+            }
 
             particles[index] = particle
         }
