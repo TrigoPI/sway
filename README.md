@@ -5,8 +5,8 @@ your desktop icons. Sway runs from the menu bar; pick its look under
 **Aesthetic**:
 
 - **Dots** — a field of dots that scatters around the mouse.
-- **Monstera** — a wall of monstera leaves that bend away from the mouse and
-  your icons.
+- **Monstera** — monstera leaves growing in from the edges, bending away from
+  the mouse and your icons.
 
 Requires macOS 14 or later, on Apple silicon or Intel.
 
