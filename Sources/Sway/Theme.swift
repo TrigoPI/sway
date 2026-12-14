@@ -39,12 +39,16 @@ struct ObstacleField {
 }
 
 /// A push away from `source` that fades out at `radius`.
-func repulsion(from source: CGPoint, at point: CGPoint, radius: CGFloat, strength: CGFloat) -> CGVector {
+/// - Parameter padding: how far the pushed thing extends around `point`, so a
+///   wide shape feels the push as soon as its edge comes near.
+func repulsion(from source: CGPoint, at point: CGPoint, radius: CGFloat, strength: CGFloat,
+               padding: CGFloat = 0) -> CGVector {
     let dx = point.x - source.x
     let dy = point.y - source.y
     let distance = max(hypot(dx, dy), 0.001)
-    guard distance < radius else { return .zero }
-    let falloff = 1 - distance / radius
+    let gap = max(distance - padding, 0)
+    guard gap < radius else { return .zero }
+    let falloff = 1 - gap / radius
     let magnitude = strength * falloff * falloff
     return CGVector(dx: dx / distance * magnitude, dy: dy / distance * magnitude)
 }
@@ -57,16 +61,19 @@ func += (lhs: inout CGVector, rhs: CGVector) {
 /// The themes offered in the menu bar.
 enum ThemeKind: String, CaseIterable {
     case dots
+    case monstera
 
     var title: String {
         switch self {
         case .dots: "Dots"
+        case .monstera: "Monstera"
         }
     }
 
     func makeTheme() -> Theme {
         switch self {
         case .dots: DotsTheme()
+        case .monstera: MonsteraTheme()
         }
     }
 
