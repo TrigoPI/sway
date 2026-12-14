@@ -81,8 +81,9 @@ final class WaterTheme: Theme {
         static let palmShadows: CGFloat = 1.6
         /// Shadows at this level, fish just above, so shadows fall on the sand too.
         static let fish: CGFloat = 2
-        /// Crowns stand above the water, over the fish.
-        static let palms: CGFloat = 2.5
+        /// Trees stand above the water, over the fish (bodies sit a level above
+        /// their shadows, at fish + 1 and up).
+        static let palms: CGFloat = 4
     }
 
     func build(in scene: SKScene) {
