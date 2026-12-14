@@ -1,0 +1,23 @@
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./scripts/build-app.sh
+
+      - name: Warn when merging will not release
+        run: |
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::warning::v$version is already released: merging this pull request publishes nothing. Bump CFBundleShortVersionString in Resources/Info.plist to release it."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
