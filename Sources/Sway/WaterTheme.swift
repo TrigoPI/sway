@@ -13,8 +13,13 @@ final class WaterTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.50, blue: 0.56, alpha: 1)
 
     enum Tuning {
-        /// Slots in the shader; a new ripple takes the faintest one when all are busy.
+        /// Slots in the shader. A ripple never takes a busy slot: that would cut a
+        /// visible ring off at once.
         static let rippleCount = 10
+        /// Free slots kept for the mouse; below this, the faintest ripple fades out early.
+        static let spareSlots = 2
+        /// How long an early fade-out lasts, in seconds.
+        static let retireTime: CGFloat = 0.3
         /// How fast a ring spreads, in points per second. Must match the shader.
         static let rippleSpeed: CGFloat = 190
         /// How fast a ripple fades, per second.
@@ -42,8 +47,11 @@ final class WaterTheme: Theme {
         var isEcho: Bool
         /// Icons this ripple has already echoed off.
         var echoed: Set<Int>
+        /// 1, or falling to 0 once the ripple is fading out early to free its slot.
+        var fade: CGFloat = 1
+        var isRetiring = false
 
-        var amplitude: CGFloat { strength * exp(-Tuning.rippleDecay * age) }
+        var amplitude: CGFloat { strength * exp(-Tuning.rippleDecay * age) * fade }
         var isAlive: Bool { strength > 0 && amplitude > Tuning.rippleFloor }
 
         static let none = Ripple(center: .zero, age: 0, strength: 0, isEcho: false, echoed: [])
@@ -101,6 +109,9 @@ final class WaterTheme: Theme {
         var isActive = false
         for index in ripples.indices where ripples[index].strength > 0 {
             ripples[index].age += dt
+            if ripples[index].isRetiring {
+                ripples[index].fade = max(ripples[index].fade - dt / Tuning.retireTime, 0)
+            }
             if ripples[index].isAlive {
                 isActive = true
                 echo(ripples[index], from: index)
@@ -145,14 +156,25 @@ final class WaterTheme: Theme {
         }
     }
 
+    /// Puts a ripple in a free slot, or drops it if there is none. A mouse ripple
+    /// then fades out the faintest ones early, so the next one finds room.
     private func spawn(at center: CGPoint, strength: CGFloat, isEcho: Bool) {
-        let slot = ripples.indices.min { ripples[$0].amplitude < ripples[$1].amplitude }!
-        guard ripples[slot].amplitude < strength else { return }
-        // A ripple born inside an icon area has already reached that icon.
-        let inside = Set(fields.indices.filter {
-            hypot(fields[$0].center.x - center.x, fields[$0].center.y - center.y) < fields[$0].radius * 0.5
-        })
-        ripples[slot] = Ripple(center: center, age: 0, strength: strength, isEcho: isEcho, echoed: inside)
+        if let slot = ripples.indices.first(where: { !ripples[$0].isAlive }) {
+            // A ripple born inside an icon area has already reached that icon.
+            let inside = Set(fields.indices.filter {
+                hypot(fields[$0].center.x - center.x, fields[$0].center.y - center.y) < fields[$0].radius * 0.5
+            })
+            ripples[slot] = Ripple(center: center, age: 0, strength: strength, isEcho: isEcho, echoed: inside)
+        }
+        guard !isEcho else { return }
+        var free = ripples.filter { !$0.isAlive || $0.isRetiring }.count
+        while free < Tuning.spareSlots,
+              let faintest = ripples.indices
+                  .filter({ ripples[$0].isAlive && !ripples[$0].isRetiring && ripples[$0].age > 0 })
+                  .min(by: { ripples[$0].amplitude < ripples[$1].amplitude }) {
+            ripples[faintest].isRetiring = true
+            free += 1
+        }
     }
 
     /// Hands the live ripples to the shader, clearing a dead slot once.
