@@ -65,11 +65,13 @@ func += (lhs: inout CGVector, rhs: CGVector) {
 enum ThemeKind: String, CaseIterable {
     case dots
     case monstera
+    case water
 
     var title: String {
         switch self {
         case .dots: "Dots"
         case .monstera: "Monstera"
+        case .water: "Water"
         }
     }
 
@@ -77,6 +79,7 @@ enum ThemeKind: String, CaseIterable {
         switch self {
         case .dots: DotsTheme()
         case .monstera: MonsteraTheme()
+        case .water: WaterTheme()
         }
     }
 
