@@ -1,7 +1,14 @@
 # Sway
 
-A live macOS wallpaper: a field of dots that sways, scatters around the mouse
-and flows around your desktop icons. Sway runs from the menu bar.
+A live macOS wallpaper that sways, makes way for the mouse and flows around
+your desktop icons. Sway runs from the menu bar; pick its look under
+**Aesthetic**:
+
+- **Dots** — a field of dots that scatters around the mouse.
+- **Monstera** — monstera leaves growing in from the edges, bending away from
+  the mouse and your icons.
+- **Water** — a clear tropical lagoon with drifting caustics; the mouse leaves ripples
+  that echo off your icons.
 
 Requires macOS 14 or later, on Apple silicon or Intel.
 
