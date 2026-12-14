@@ -12,7 +12,10 @@ final class WallpaperScene: SKScene {
 
     /// Areas the dots keep away from, in scene coordinates.
     var obstacles: [CGRect] = [] {
-        didSet { updateObstacleOverlay() }
+        didSet {
+            obstaclesChanged = true
+            updateObstacleOverlay()
+        }
     }
 
     /// Draws an outline around each obstacle, to check icon alignment.
@@ -45,10 +48,21 @@ final class WallpaperScene: SKScene {
         /// Smallest move worth sending to SpriteKit: half a pixel on Retina.
         static let minimumMove: CGFloat = 0.25
         static let minimumExcitementChange: CGFloat = 0.02
+        /// Frame rates while something reacts, and while the dots only drift.
+        static let activeFramesPerSecond = 60
+        static let idleFramesPerSecond = 20
+        /// How long to stay at the active rate after the last movement.
+        static let activeHold: TimeInterval = 0.5
+        /// Dot speed, in points per second, above which the scene counts as active.
+        /// Drifting dots stay under ~10; dots pushed by the mouse move at hundreds.
+        static let activeSpeed: CGFloat = 20
     }
 
     private var particles: [Particle] = []
     private var lastUpdate: TimeInterval?
+    private var lastMouse: CGPoint?
+    private var obstaclesChanged = false
+    private var lastActivity: TimeInterval = 0
 
     init(size: CGSize, screenFrame: CGRect) {
         self.screenFrame = screenFrame
@@ -92,11 +106,14 @@ final class WallpaperScene: SKScene {
     }
 
     override func update(_ currentTime: TimeInterval) {
-        let dt = CGFloat(min(currentTime - (lastUpdate ?? currentTime), 1.0 / 30))
+        let dt = CGFloat(min(currentTime - (lastUpdate ?? currentTime), 1.0 / 15))
         lastUpdate = currentTime
         guard dt > 0 else { return }
 
         let mouse = mouseLocationInScene()
+        var isActive = mouse != lastMouse || obstaclesChanged
+        lastMouse = mouse
+        obstaclesChanged = false
         let time = CGFloat(currentTime)
         let decay = exp(-Tuning.damping * dt)
         // Each obstacle pushes from its centre with a force that fades to zero at
@@ -148,6 +165,10 @@ final class WallpaperScene: SKScene {
             let displacement = hypot(particle.position.x - target.x, particle.position.y - target.y)
             // Ignore the slight lag behind the drifting target, so resting dots read as calm.
             let excitement = displacement < 1 ? 0 : min(displacement / 40, 1)
+            // Dots held aside by an icon stay displaced; only fast motion counts.
+            if hypot(particle.velocity.dx, particle.velocity.dy) > Tuning.activeSpeed {
+                isActive = true
+            }
             if abs(particle.position.x - particle.drawnPosition.x) >= Tuning.minimumMove
                 || abs(particle.position.y - particle.drawnPosition.y) >= Tuning.minimumMove {
                 particle.node.position = particle.position
@@ -161,6 +182,20 @@ final class WallpaperScene: SKScene {
             }
 
             particles[index] = particle
+        }
+
+        adjustFrameRate(isActive: isActive, at: currentTime)
+    }
+
+    /// Runs at full rate while the mouse moves or dots are disturbed, and drops
+    /// to a low rate once only the slow drift is left.
+    private func adjustFrameRate(isActive: Bool, at time: TimeInterval) {
+        if isActive { lastActivity = time }
+        let rate = time - lastActivity < Tuning.activeHold
+            ? Tuning.activeFramesPerSecond
+            : Tuning.idleFramesPerSecond
+        if let view, view.preferredFramesPerSecond != rate {
+            view.preferredFramesPerSecond = rate
         }
     }
 
