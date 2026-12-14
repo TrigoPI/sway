@@ -30,6 +30,12 @@ macOS 14+, universal (arm64 + x86_64).
   - `Island.swift` — the Water theme's sand islands under the icons: the
     shore's signed distance is drawn into a texture only when icons move,
     and a shader turns it into sand, shallows and foam.
+  - `SeaFloor.swift` — the Water theme's floor details (pebbles, shells,
+    starfish, coral), drawn once into the water sprite's texture, transparent
+    elsewhere; the shader lays them over the lagoon's colour.
+  - `Palm.swift` — palm trees on the islands, placed from a seed taken from
+    the icons' positions, crowns kept clear of every icon area; the sway
+    never asks for the full frame rate.
   - `Seaweed.swift` + `Fish.swift` — the Water theme's seaweed (fronds
     swaying in a swell on a fixed curve, a spring for the mouse) and fish
     (slow wandering, fleeing only a moving mouse, so neither keeps the full
