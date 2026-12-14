@@ -99,8 +99,12 @@ final class WallpaperScene: SKScene {
         let mouse = mouseLocationInScene()
         let time = CGFloat(currentTime)
         let decay = exp(-Tuning.damping * dt)
-        let expandedObstacles = obstacles.map {
-            $0.insetBy(dx: -Tuning.obstacleMargin, dy: -Tuning.obstacleMargin)
+        // Each obstacle pushes from its centre with a force that fades to zero at
+        // its edge, so dots can settle next to it without jittering.
+        let obstacleFields = obstacles.map { rect in
+            let expanded = rect.insetBy(dx: -Tuning.obstacleMargin, dy: -Tuning.obstacleMargin)
+            return (center: CGPoint(x: rect.midX, y: rect.midY),
+                    radius: max(expanded.width, expanded.height) * 0.75)
         }
 
         for index in particles.indices {
@@ -124,12 +128,12 @@ final class WallpaperScene: SKScene {
                 )
             }
 
-            for rect in expandedObstacles where rect.contains(particle.position) {
-                let center = CGPoint(x: rect.midX, y: rect.midY)
-                let radius = max(rect.width, rect.height) * 0.75
+            for field in obstacleFields
+            where abs(particle.position.x - field.center.x) < field.radius
+                && abs(particle.position.y - field.center.y) < field.radius {
                 force += Self.repulsion(
-                    from: center, at: particle.position,
-                    radius: radius, strength: Tuning.obstacleStrength
+                    from: field.center, at: particle.position,
+                    radius: field.radius, strength: Tuning.obstacleStrength
                 )
             }
 
