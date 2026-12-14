@@ -11,7 +11,16 @@ final class WallpaperScene: SKScene {
     let screenFrame: CGRect
 
     /// Areas the dots keep away from, in scene coordinates.
-    var obstacles: [CGRect] = []
+    var obstacles: [CGRect] = [] {
+        didSet { updateObstacleOverlay() }
+    }
+
+    /// Draws an outline around each obstacle, to check icon alignment.
+    var showsObstacles = false {
+        didSet { updateObstacleOverlay() }
+    }
+
+    private let obstacleOverlay = SKNode()
 
     private struct Particle {
         let home: CGPoint
@@ -42,6 +51,8 @@ final class WallpaperScene: SKScene {
         anchorPoint = .zero
         backgroundColor = NSColor(calibratedRed: 0.04, green: 0.05, blue: 0.09, alpha: 1)
         buildParticles()
+        obstacleOverlay.zPosition = 10
+        addChild(obstacleOverlay)
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -128,6 +139,18 @@ final class WallpaperScene: SKScene {
             particle.node.setScale(1 + excitement * 1.2)
 
             particles[index] = particle
+        }
+    }
+
+    private func updateObstacleOverlay() {
+        obstacleOverlay.removeAllChildren()
+        guard showsObstacles else { return }
+        for rect in obstacles {
+            let outline = SKShapeNode(rect: rect, cornerRadius: 6)
+            outline.strokeColor = .systemPink
+            outline.lineWidth = 1.5
+            outline.fillColor = .clear
+            obstacleOverlay.addChild(outline)
         }
     }
 

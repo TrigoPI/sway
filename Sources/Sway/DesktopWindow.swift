@@ -41,6 +41,15 @@ final class DesktopWindow: NSWindow {
         skView.isPaused = !occlusionState.contains(.visible)
     }
 
+    /// Hands the scene the icon frames that fall on this screen.
+    /// - Parameter iconFrames: frames in global Cocoa coordinates.
+    func updateIcons(_ iconFrames: [CGRect]) {
+        let origin = frame.origin
+        scene.obstacles = iconFrames
+            .filter { $0.intersects(frame) }
+            .map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
