@@ -136,7 +136,8 @@ final class WaterTheme: Theme {
         islands.update(time: time)
         palms.update(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
-        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields)
+        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields,
+                                     shore: islands.shoreDistance(at:))
         return isActive || seaweedMoves || fishFlee
     }
 

@@ -6,8 +6,10 @@ import SpriteKit
 ///
 /// Cruising is slow enough for the idle frame rate; only fleeing fish ask for
 /// the full rate. A mouse at rest is steered around like an icon, so a fish
-/// wandering past the parked pointer does not wake the frame rate. Each fish is a body and a tail drawn once, with a shadow on
-/// the floor below it.
+/// wandering past the parked pointer does not wake the frame rate. The shore
+/// is a wall: a fish driven onto it, by the mouse or anything else, slides
+/// along it instead. Each fish is a body and a tail drawn once, with a shadow
+/// on the floor below it.
 final class FishSchool {
     enum Tuning {
         static let count = 7
@@ -28,6 +30,9 @@ final class FishSchool {
         static let edgeMargin: CGFloat = 110
         /// Distance under which two fish move apart.
         static let personalSpace: CGFloat = 70
+        /// How far from the shore a fish's centre stays, over its length, so
+        /// its flanks stay in the water.
+        static let shoreClearance: CGFloat = 0.3
         /// Tail beats per second at rest, and extra beats per point per second.
         static let tailBeat: CGFloat = 1.1
         static let tailBeatPerSpeed: CGFloat = 0.02
@@ -111,8 +116,10 @@ final class FishSchool {
         }
     }
 
+    /// - Parameter shore: signed distance to the shore, negative on the sand.
     /// - Returns: whether a fish is fleeing.
-    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [ObstacleField]) -> Bool {
+    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [ObstacleField],
+                shore: (CGPoint) -> CGFloat) -> Bool {
         var isActive = false
         let mouseMoves = mouse != nil && lastMouse != nil && mouse != lastMouse
         lastMouse = mouse
@@ -121,9 +128,11 @@ final class FishSchool {
             let forward = CGVector(dx: cos(one.heading), dy: sin(one.heading))
             var desire = forward
             desire += edgePush(at: one.position)
+            // A frightened fish steers harder off the sand, or the mouse would drive it ashore.
+            let islandStrength = 2.5 + 4 * one.panic
             for field in obstacles where field.mayReach(one.position, padding: one.length) {
                 desire += repulsion(from: field.center, at: one.position, radius: field.radius + one.length,
-                                    strength: 2.5)
+                                    strength: islandStrength)
             }
             for other in fish.indices where other != index {
                 desire += repulsion(from: fish[other].position, at: one.position,
@@ -152,8 +161,10 @@ final class FishSchool {
             // Bursts off quickly, glides back down slowly.
             let rate: CGFloat = targetSpeed > one.speed ? 8 : 1.2
             one.speed += (targetSpeed - one.speed) * min(rate * dt, 1)
+            let start = one.position
             one.position.x += cos(one.heading) * one.speed * dt
             one.position.y += sin(one.heading) * one.speed * dt
+            keepOffShore(&one, from: start, shore: shore)
             one.position.x = min(max(one.position.x, -one.length), bounds.width + one.length)
             one.position.y = min(max(one.position.y, -one.length), bounds.height + one.length)
 
@@ -163,6 +174,38 @@ final class FishSchool {
             fish[index] = one
         }
         return isActive
+    }
+
+    /// Stops a fish at the shore and turns it along the coast. A fish already
+    /// too close, because an icon moved onto it, is only kept from going
+    /// further in, so it swims out instead of jumping.
+    private func keepOffShore(_ one: inout Fish, from start: CGPoint, shore: (CGPoint) -> CGFloat) {
+        let distance = shore(one.position)
+        let clearance = min(Tuning.shoreClearance * one.length, shore(start))
+        guard distance < clearance else { return }
+        // The way out of the sand, from the slope of the distance.
+        let step: CGFloat = 2
+        let p = one.position
+        var normal = CGVector(
+            dx: shore(CGPoint(x: p.x + step, y: p.y)) - shore(CGPoint(x: p.x - step, y: p.y)),
+            dy: shore(CGPoint(x: p.x, y: p.y + step)) - shore(CGPoint(x: p.x, y: p.y - step))
+        )
+        let length = hypot(normal.dx, normal.dy)
+        guard length > 0.0001 else {
+            one.position = start
+            return
+        }
+        normal.dx /= length
+        normal.dy /= length
+        one.position.x += normal.dx * (clearance - distance)
+        one.position.y += normal.dy * (clearance - distance)
+        // Keep only the part of the heading that runs along the coast.
+        let forward = CGVector(dx: cos(one.heading), dy: sin(one.heading))
+        let into = forward.dx * normal.dx + forward.dy * normal.dy
+        if into < 0 {
+            let along = CGVector(dx: forward.dx - into * normal.dx, dy: forward.dy - into * normal.dy)
+            if hypot(along.dx, along.dy) > 0.0001 { one.heading = atan2(along.dy, along.dx) }
+        }
     }
 
     /// Steers back towards the middle near the screen edges.

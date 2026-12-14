@@ -36,6 +36,10 @@ final class SandIslands {
     private weak var scene: SKScene?
     private var zPosition: CGFloat = 0
     private var obstacles: [CGRect] = []
+    /// The icon areas grown by the sand's reach, as the shore is drawn from them.
+    private var patches: [CGRect] = []
+    /// The patches' bounds grown by the farthest the coast can reach, for a quick miss.
+    private var reachBounds: CGRect = .null
     private let timeUniform = SKUniform(name: "u_t", float: 0)
 
     func build(in scene: SKScene, zPosition: CGFloat) {
@@ -47,6 +51,9 @@ final class SandIslands {
     func layOut(_ obstacles: [CGRect]) {
         guard obstacles != self.obstacles else { return }
         self.obstacles = obstacles
+        patches = Self.patches(for: obstacles)
+        reachBounds = patches.reduce(CGRect.null) { $0.union($1) }
+            .insetBy(dx: -Self.farthestCoast, dy: -Self.farthestCoast)
         node?.removeFromParent()
         node = nil
         guard let scene, !obstacles.isEmpty else { return }
@@ -77,7 +84,23 @@ final class SandIslands {
         timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: Tuning.timeWrap))
     }
 
+    /// Signed distance to the shore, in points: negative on the sand. Far
+    /// from every island it is only a lower bound, which is all a caller
+    /// keeping clear of the sand needs.
+    func shoreDistance(at p: CGPoint) -> CGFloat {
+        guard reachBounds.contains(p) else { return Self.farthestCoast }
+        return Self.shoreDistance(at: p, islands: patches)
+    }
+
     // MARK: - Shape
+
+    /// How far beyond a patch the sand can reach: where up to eight neighbours
+    /// melt together (the smooth minimum dips by k·ln n), plus the coast's wander.
+    private static let farthestCoast = Tuning.merge * log(8) + Tuning.coastWander
+
+    private static func patches(for obstacles: [CGRect]) -> [CGRect] {
+        obstacles.map { $0.insetBy(dx: -Tuning.sandReach, dy: -Tuning.sandReach) }
+    }
 
     /// Signed distance to the shore, in points: negative on the sand.
     private static func shoreDistance(at p: CGPoint, islands: [CGRect]) -> CGFloat {
@@ -128,7 +151,7 @@ final class SandIslands {
 
     /// The shore distance over `bounds`, scaled to 0…255 in the red channel.
     private static func distanceTexture(for obstacles: [CGRect], in bounds: CGRect) -> SKTexture {
-        let islands = obstacles.map { $0.insetBy(dx: -Tuning.sandReach, dy: -Tuning.sandReach) }
+        let islands = patches(for: obstacles)
         let width = max(Int((bounds.width * Tuning.resolution).rounded(.up)), 1)
         let height = max(Int((bounds.height * Tuning.resolution).rounded(.up)), 1)
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
