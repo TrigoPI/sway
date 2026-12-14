@@ -78,10 +78,13 @@ final class WaterTheme: Theme {
     private var rings: [Ring] = []
     private lazy var ringTexture = Self.ringTexture()
     private let seaweed = SeaweedBed()
+    private let school = FishSchool()
 
     /// Drawing order above the water.
     private enum Layer {
         static let seaweed: CGFloat = 1
+        /// Shadows at this level, fish just above.
+        static let fish: CGFloat = 2
         static let rings: CGFloat = 5
     }
 
@@ -104,6 +107,7 @@ final class WaterTheme: Theme {
         )
         scene.addChild(water)
         seaweed.build(in: scene, zPosition: Layer.seaweed)
+        school.build(in: scene, zPosition: Layer.fish)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -130,7 +134,8 @@ final class WaterTheme: Theme {
         writeRipples()
         animateRings(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
-        return isActive || seaweedMoves
+        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fields)
+        return isActive || seaweedMoves || fishFlee
     }
 
     // MARK: - Ripples
