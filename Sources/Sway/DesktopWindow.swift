@@ -1,0 +1,46 @@
+import AppKit
+import SpriteKit
+
+/// A borderless window that sits just above the system wallpaper and below the
+/// Finder's desktop icons. It ignores the mouse so clicks still reach Finder.
+final class DesktopWindow: NSWindow {
+    let scene: WallpaperScene
+    private let skView: SKView
+
+    init(screen: NSScreen) {
+        scene = WallpaperScene(size: screen.frame.size, screenFrame: screen.frame)
+        skView = SKView(frame: NSRect(origin: .zero, size: screen.frame.size))
+
+        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        ignoresMouseEvents = true
+        isReleasedWhenClosed = false
+        hasShadow = false
+        isOpaque = true
+        backgroundColor = .black
+        setFrame(screen.frame, display: false)
+
+        skView.autoresizingMask = [.width, .height]
+        skView.preferredFramesPerSecond = 60
+        skView.ignoresSiblingOrder = true
+        skView.presentScene(scene)
+        contentView = skView
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(occlusionChanged),
+            name: NSWindow.didChangeOcclusionStateNotification,
+            object: self
+        )
+    }
+
+    /// Stop rendering when nothing of the desktop is visible (full-screen apps, etc.).
+    @objc private func occlusionChanged() {
+        skView.isPaused = !occlusionState.contains(.visible)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
