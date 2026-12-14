@@ -23,6 +23,10 @@ macOS 14+, universal (arm64 + x86_64).
   - `MonsteraTheme.swift` + `MonsteraLeaf.swift` — leaves from the edges, each
     a damped pendulum around its stem; leaves are drawn procedurally from a
     seed. A leaf that cannot bend off an icon fades instead.
+  - `WaterTheme.swift` — one full-screen sprite with a fragment shader
+    (caustics + up to 10 ripples passed as uniforms); the CPU only ages the
+    ripples and animates rings around icons. SpriteKit shaders compile at
+    runtime and only log on failure: no global `const`, use `#define`.
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
