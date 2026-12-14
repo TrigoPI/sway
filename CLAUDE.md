@@ -27,6 +27,10 @@ macOS 14+, universal (arm64 + x86_64).
     (caustics + up to 10 ripples passed as uniforms); the CPU only ages the
     ripples and animates rings around icons. SpriteKit shaders compile at
     runtime and only log on failure: no global `const`, use `#define`.
+  - `Seaweed.swift` + `Fish.swift` — the Water theme's seaweed (fronds
+    swaying in a swell on a fixed curve, a spring for the mouse) and fish
+    (slow wandering, fleeing only a moving mouse, so neither keeps the full
+    frame rate on its own).
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
