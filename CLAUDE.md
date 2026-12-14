@@ -1,0 +1,89 @@
+# Sway
+
+A live macOS wallpaper: a field of dots that sways, scatters around the mouse
+and flows around the desktop icons. It runs as a menu bar app (`LSUIElement`),
+macOS 14+, universal (arm64 + x86_64).
+
+## Layout
+
+- `Sources/Sway/` — the whole app, Swift + AppKit + SpriteKit, no dependencies.
+  - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item,
+    rebuilds windows when screens change.
+  - `DesktopWindow.swift` — borderless window at desktop level, above the
+    system wallpaper and below Finder's icons; ignores the mouse so clicks
+    reach Finder; stops rendering when occluded.
+  - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
+    for icon positions. Needs the Automation permission for Finder.
+  - `WallpaperScene.swift` — the SpriteKit scene: dot physics, mouse and icon
+    repulsion, adaptive frame rate.
+- `Resources/Info.plist` — bundle metadata and the **version**.
+- `Resources/Icon/` — `logo.png` (source artwork) and the generated `AppIcon.icns`.
+- `scripts/build-app.sh` — builds the universal `build/Sway.app` and
+  `build/Sway-<version>.zip`.
+- `scripts/make-icon.swift` — regenerates `AppIcon.icns` from `logo.png`.
+
+## Build and check
+
+```sh
+./scripts/build-app.sh   # the real check; CI runs exactly this
+open build/Sway.app
+```
+
+There are no tests. A change is verified by a clean build (`rm -rf build`
+first, so a stale app can't hide a failure) and by running the app.
+
+- Build each architecture with its own `--triple` and `--scratch-path`, then
+  `lipo` them, as the script does. A single `swift build --arch arm64 --arch
+  x86_64` goes through xcbuild, which in Xcode 16 (the CI runner, `macos-15`)
+  rejects `swiftLanguageMode`.
+- Keep `.swiftLanguageMode(.v5)` in `Package.swift` unless the code is migrated
+  to Swift 6 strict concurrency.
+- After changing `logo.png`, run `swift scripts/make-icon.swift` from the repo
+  root and commit both files.
+
+## Coordinates
+
+Three systems meet here; mixing them up misplaces the icon areas.
+
+- Finder reports icon centres in points with the origin at the **top-left** of
+  the primary screen. `DesktopIconTracker` converts them to global Cocoa
+  coordinates (origin **bottom-left** of the primary screen).
+- Each `WallpaperScene` works in its own screen's coordinates, origin at that
+  screen's bottom-left. `DesktopWindow.updateIcons` does the conversion.
+- The menu bar item can outline icon areas, to check alignment by eye.
+
+## Performance
+
+CPU use matters: this runs all day behind everything. It was brought from
+~30% to ~9% of one core; don't regress it.
+
+- The scene runs at full rate only while something reacts (mouse moving, dots
+  disturbed) and drops to a low rate when the dots only drift.
+- Node writes are skipped when the change would not show (under half a pixel).
+- Rendering stops when the desktop is fully hidden. To measure CPU with the
+  desktop covered, launch with `SWAY_IGNORE_OCCLUSION=1`.
+
+Measure before and after a change that touches the frame loop.
+
+## Workflow
+
+GitHub flow on https://github.com/TrigoPI/sway:
+
+- Open an issue first; the branch is named `<issue>-<short-name>` (for example
+  `3-app-icon`), and lands on `main` through a pull request that says
+  `Closes #<issue>`. One logical step per commit.
+- Never push to `main` directly and never merge a pull request yourself.
+
+## Versioning and releases
+
+- The version is `CFBundleShortVersionString` in `Resources/Info.plist`,
+  semver: patch for fixes, minor for features, major for breaking changes.
+  Bump it in the pull request, as its own commit, only when the change should
+  ship. Docs, CI and other changes users don't get leave it alone.
+- `.github/workflows/release.yml`: every push to `main` publishes
+  `build/Sway-<version>.zip` as release `v<version>`, unless that release
+  already exists. Pushes that only touch Markdown files don't run it at all.
+- `.github/workflows/check.yml` builds every pull request to `main` and warns
+  when the version is already released (merging would publish nothing).
+- The app is ad-hoc signed, not notarized. Package with `ditto -c -k
+  --keepParent` so the zip keeps the signature.
