@@ -2,14 +2,15 @@ import AppKit
 import SpriteKit
 import simd
 
-/// A water surface seen from above: caustics drift over deep water, the mouse
-/// leaves ripples behind it, and ripples that reach an icon echo off it.
+/// A water surface seen from above: caustics drift over a shallow tropical
+/// lagoon, the mouse leaves ripples behind it, and ripples that reach an icon
+/// echo off it.
 ///
 /// The water is one full-screen sprite with a fragment shader, so the GPU does
 /// the per-pixel work; the CPU only moves a handful of ripples and the rings
 /// around the icons.
 final class WaterTheme: Theme {
-    let backgroundColor = NSColor(calibratedRed: 0.01, green: 0.05, blue: 0.08, alpha: 1)
+    let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.50, blue: 0.56, alpha: 1)
 
     enum Tuning {
         /// Slots in the shader; a new ripple takes the faintest one when all are busy.
@@ -269,12 +270,13 @@ final class WaterTheme: Theme {
             float light = caustic(q, u_t) + 0.6 * caustic(q * 1.7 + 3.1, u_t * 0.8);
 
             vec2 v = v_tex_coord - 0.5;
-            float vignette = 1.0 - dot(v, v) * 1.1;
-            vec3 deep = mix(vec3(0.006, 0.035, 0.06), vec3(0.016, 0.085, 0.115), v_tex_coord.y);
-            vec3 color = deep * vignette;
-            color += vec3(0.28, 0.66, 0.72) * light * 0.16 * vignette;
-            color += vec3(0.50, 0.82, 0.88) * max(wave.z, 0.0) * 0.09;
-            color -= vec3(0.0, 0.015, 0.02) * max(-wave.z, 0.0);
+            float vignette = 1.0 - dot(v, v) * 0.45;
+            // A shallow lagoon: deeper teal at the bottom, sandy turquoise at the top.
+            vec3 lagoon = mix(vec3(0.02, 0.42, 0.50), vec3(0.10, 0.62, 0.64), v_tex_coord.y);
+            vec3 color = lagoon * vignette;
+            color += vec3(0.75, 0.96, 0.92) * light * 0.20;
+            color += vec3(0.85, 1.0, 0.98) * max(wave.z, 0.0) * 0.10;
+            color -= vec3(0.02, 0.06, 0.06) * max(-wave.z, 0.0);
             gl_FragColor = vec4(color, 1.0);
         }
         """

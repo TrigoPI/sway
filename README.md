@@ -7,7 +7,7 @@ your desktop icons. Sway runs from the menu bar; pick its look under
 - **Dots** — a field of dots that scatters around the mouse.
 - **Monstera** — monstera leaves growing in from the edges, bending away from
   the mouse and your icons.
-- **Water** — still water with drifting caustics; the mouse leaves ripples
+- **Water** — a clear tropical lagoon with drifting caustics; the mouse leaves ripples
   that echo off your icons.
 
 Requires macOS 14 or later, on Apple silicon or Intel.
