@@ -4,11 +4,19 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-ARCHS="--arch arm64 --arch x86_64"
+# One build per architecture, merged with lipo. A single multi-arch
+# `swift build --arch arm64 --arch x86_64` goes through xcbuild, which in
+# Xcode 16 rejects the package's swiftLanguageMode setting.
+BIN=build/Sway-universal
+mkdir -p build
+SLICES=""
+for ARCH in arm64 x86_64; do
+    TRIPLE="$ARCH-apple-macosx14.0"
+    swift build -c release --triple "$TRIPLE" --scratch-path ".build/$ARCH"
+    SLICES="$SLICES $(swift build -c release --triple "$TRIPLE" --scratch-path ".build/$ARCH" --show-bin-path)/Sway"
+done
 # shellcheck disable=SC2086
-swift build -c release $ARCHS
-# shellcheck disable=SC2086
-BIN="$(swift build -c release $ARCHS --show-bin-path)/Sway"
+lipo -create $SLICES -output "$BIN"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
 
