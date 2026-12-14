@@ -20,7 +20,8 @@ macOS 14+, universal (arm64 + x86_64).
   - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
     in `UserDefaults`) and the shared `repulsion` helper.
   - `DotsTheme.swift` — the dot field.
-  - `MonsteraTheme.swift` + `MonsteraLeaf.swift` — leaves from the edges, each
+  - `MonsteraTheme.swift` + `MonsteraLeaf.swift` — a wall of leaves in depth
+    layers covering the screen, each
     a damped pendulum around its stem; leaves are drawn procedurally from a
     seed. A leaf that cannot bend off an icon fades instead.
 

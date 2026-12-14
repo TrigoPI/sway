@@ -1,8 +1,8 @@
 import AppKit
 import SpriteKit
 
-/// Monstera leaves growing in from the edges of the screen around a softly lit
-/// centre. Each leaf pivots around the base of its stem: it sways in a slow
+/// A wall of monstera leaves covering the screen, in layers that darken towards
+/// the back. Each leaf pivots around the base of its stem: it sways in a slow
 /// breeze and bends away from the mouse and the desktop icons.
 final class MonsteraTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.05, blue: 0.035, alpha: 1)
@@ -25,9 +25,8 @@ final class MonsteraTheme: Theme {
     private enum Tuning {
         static let leafVariants = 6
         static let textureHeight = 1024
-        /// Distance along the screen's edge between two leaves, per depth layer
-        /// (back to front).
-        static let layerSpacing: [CGFloat] = [190, 210, 260]
+        /// Distance between two leaves of the same depth layer (back to front).
+        static let layerSpacing: [CGFloat] = [150, 170, 200]
         static let spring: CGFloat = 9
         static let damping: CGFloat = 3.5
         static let swayAmplitude: CGFloat = 0.045
@@ -70,20 +69,16 @@ final class MonsteraTheme: Theme {
         scene.addChild(glow)
 
         let shortSide = min(size.width, size.height)
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let layers = Tuning.layerSpacing.count
 
         for (layer, spacing) in Tuning.layerSpacing.enumerated() {
             let depth = CGFloat(layer) / CGFloat(layers - 1)
-            for base in Self.basesAlongEdges(of: size, spacing: spacing, random: &random) {
-                // Point roughly at the centre, each leaf a little off.
-                let aim = CGPoint(
-                    x: center.x + CGFloat.random(in: -0.3...0.3, using: &random) * size.width,
-                    y: center.y + CGFloat.random(in: -0.3...0.3, using: &random) * size.height
-                )
-                let restAngle = atan2(-(aim.x - base.x), aim.y - base.y)
-                    + CGFloat.random(in: -0.35...0.35, using: &random)
-                let length = shortSide * CGFloat.random(in: 0.28...0.44, using: &random) * (0.8 + 0.3 * depth)
+            let typicalLength = shortSide * 0.36 * (0.8 + 0.3 * depth)
+            for base in Self.basesCovering(size, spacing: spacing, leafLength: typicalLength, random: &random) {
+                // Leaves grow upwards and fan out from the middle of the screen.
+                let lean = (base.x - size.width / 2) / (size.width / 2)
+                let restAngle = -0.5 * lean + CGFloat.random(in: -0.6...0.6, using: &random)
+                let length = typicalLength * CGFloat.random(in: 0.8...1.2, using: &random)
 
                 let texture = Self.textures[Int.random(in: 0..<Self.textures.count, using: &random)]
                 let node = SKSpriteNode(texture: texture)
@@ -167,27 +162,26 @@ final class MonsteraTheme: Theme {
         return isActive
     }
 
-    /// Stem bases spread along the four edges, just outside the screen so the
-    /// stems come in from beyond it.
-    private static func basesAlongEdges(of size: CGSize, spacing: CGFloat, random: inout SeededRandom) -> [CGPoint] {
+    /// Stem bases on a jittered grid, placed so the blades (which sit above
+    /// their stems) cover the whole screen.
+    private static func basesCovering(_ size: CGSize, spacing: CGFloat, leafLength: CGFloat,
+                                      random: inout SeededRandom) -> [CGPoint] {
         var bases: [CGPoint] = []
-        let perimeter = 2 * (size.width + size.height)
-        var walked = CGFloat.random(in: 0..<spacing, using: &random)
-        while walked < perimeter {
-            let outside = CGFloat.random(in: 10...70, using: &random)
-            let point: CGPoint
-            switch walked {
-            case ..<size.width:
-                point = CGPoint(x: walked, y: -outside)
-            case ..<(size.width + size.height):
-                point = CGPoint(x: size.width + outside, y: walked - size.width)
-            case ..<(2 * size.width + size.height):
-                point = CGPoint(x: 2 * size.width + size.height - walked, y: size.height + outside)
-            default:
-                point = CGPoint(x: -outside, y: perimeter - walked)
+        let rowSpacing = spacing * 0.8
+        var y = -0.5 * leafLength
+        var row = 0
+        while y < size.height - 0.3 * leafLength {
+            // Offset every other row, like bricks, so gaps don't line up.
+            var x = -0.05 * size.width + (row.isMultiple(of: 2) ? 0 : spacing / 2)
+            while x < size.width * 1.05 {
+                bases.append(CGPoint(
+                    x: x + CGFloat.random(in: -0.4...0.4, using: &random) * spacing,
+                    y: y + CGFloat.random(in: -0.4...0.4, using: &random) * rowSpacing
+                ))
+                x += spacing
             }
-            bases.append(point)
-            walked += spacing * CGFloat.random(in: 0.7...1.3, using: &random)
+            y += rowSpacing
+            row += 1
         }
         return bases
     }
