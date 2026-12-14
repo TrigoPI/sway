@@ -1,0 +1,51 @@
+name: Release
+
+# Every push to main publishes Sway-<version>.zip as release v<version>, where
+# <version> is CFBundleShortVersionString in Resources/Info.plist. When that
+# release already exists (a merge without a version bump), nothing is published.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release v$version already exists; bump CFBundleShortVersionString to publish a new one."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build
+        if: steps.version.outputs.exists == 'false'
+        run: ./scripts/build-app.sh
+
+      - name: Publish release
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          gh release create "v$v" "build/Sway-$v.zip" \
+            --title "Sway $v" \
+            --target "$GITHUB_SHA" \
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
