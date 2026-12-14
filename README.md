@@ -1,0 +1,43 @@
+# Sway
+
+A live macOS wallpaper: a field of dots that sways, scatters around the mouse
+and flows around your desktop icons. Sway runs from the menu bar.
+
+Requires macOS 14 or later, on Apple silicon or Intel.
+
+## Install
+
+1. Download `Sway-<version>.zip` from the
+   [latest release](https://github.com/TrigoPI/sway/releases/latest) and unzip it.
+2. Move `Sway.app` to `/Applications`.
+3. Sway is not notarized yet, so macOS blocks the first launch. Either
+   right-click the app and choose **Open**, or run:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Sway.app
+   ```
+
+4. On first launch, allow Sway to control Finder: it reads where your desktop
+   icons are.
+
+## Build
+
+```sh
+./scripts/build-app.sh
+open build/Sway.app
+```
+
+This builds a universal app at `build/Sway.app` and a zip next to it.
+
+## Contributing and releases
+
+Sway follows GitHub flow:
+
+- `main` is always releasable. Work happens on a branch named after its issue
+  (for example `12-color-themes`) and lands through a pull request.
+- The version is `CFBundleShortVersionString` in `Resources/Info.plist`, in
+  [semver](https://semver.org). Bump it in the pull request when the change
+  should ship: patch for fixes, minor for features, major for breaking changes.
+- Every push to `main` builds the app and publishes it as release
+  `v<version>`. If that release already exists, nothing is published; the
+  pull request check warns about this before merging.
