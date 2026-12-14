@@ -26,6 +26,7 @@ rm -rf "$APP" "$ZIP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Sway"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$APP"
 
 # ditto keeps the bundle's signature and metadata intact, unlike zip.
