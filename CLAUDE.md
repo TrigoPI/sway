@@ -25,8 +25,11 @@ macOS 14+, universal (arm64 + x86_64).
     seed. A leaf that cannot bend off an icon fades instead.
   - `WaterTheme.swift` — one full-screen sprite with a fragment shader
     (caustics + up to 10 ripples passed as uniforms); the CPU only ages the
-    ripples and animates rings around icons. SpriteKit shaders compile at
-    runtime and only log on failure: no global `const`, use `#define`.
+    ripples. SpriteKit shaders compile at runtime and only log on failure:
+    no global `const`, use `#define`, and no early `return` in `main`.
+  - `Island.swift` — the Water theme's sand islands under the icons: the
+    shore's signed distance is drawn into a texture only when icons move,
+    and a shader turns it into sand, shallows and foam.
   - `Seaweed.swift` + `Fish.swift` — the Water theme's seaweed (fronds
     swaying in a swell on a fixed curve, a spring for the mouse) and fish
     (slow wandering, fleeing only a moving mouse, so neither keeps the full

@@ -3,12 +3,11 @@ import SpriteKit
 import simd
 
 /// A water surface seen from above: caustics drift over a shallow tropical
-/// lagoon, the mouse leaves ripples behind it, and ripples that reach an icon
-/// echo off it.
+/// lagoon, icons sit on sand islands, the mouse leaves ripples behind it, and
+/// ripples that reach an icon echo off it.
 ///
 /// The water is one full-screen sprite with a fragment shader, so the GPU does
-/// the per-pixel work; the CPU only moves a handful of ripples and the rings
-/// around the icons.
+/// the per-pixel work; the CPU only moves a handful of ripples.
 final class WaterTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.50, blue: 0.56, alpha: 1)
 
@@ -32,12 +31,8 @@ final class WaterTheme: Theme {
         static let fullStrengthSpeed: CGFloat = 1400
         /// Share of a ripple's amplitude sent back out by an icon it reaches.
         static let echoShare: CGFloat = 0.5
-        static let ringPeriod: CGFloat = 5
-        static let ringGrowth: CGFloat = 0.45
-        static let ringAlpha: CGFloat = 0.22
-        /// Smallest change worth sending to SpriteKit.
-        static let minimumScaleChange: CGFloat = 0.002
-        static let minimumAlphaChange: CGFloat = 0.01
+        /// How far beyond an icon area the fish keep away, so they stay off the sand.
+        static let fishMargin: CGFloat = 44
     }
 
     private struct Ripple {
@@ -57,13 +52,6 @@ final class WaterTheme: Theme {
         static let none = Ripple(center: .zero, age: 0, strength: 0, isEcho: false, echoed: [])
     }
 
-    private struct Ring {
-        let node: SKSpriteNode
-        let phase: CGFloat
-        var drawnScale: CGFloat
-        var drawnAlpha: CGFloat
-    }
-
     private weak var scene: SKScene?
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private var rippleUniforms: [SKUniform] = []
@@ -75,17 +63,19 @@ final class WaterTheme: Theme {
     private var lastRippleTime: CGFloat = 0
     private var obstacles: [CGRect] = []
     private var fields: [ObstacleField] = []
-    private var rings: [Ring] = []
-    private lazy var ringTexture = Self.ringTexture()
+    /// The icon areas as the fish see them: as wide as the islands.
+    private var fishFields: [ObstacleField] = []
+    private let islands = SandIslands()
     private let seaweed = SeaweedBed()
     private let school = FishSchool()
 
     /// Drawing order above the water.
     private enum Layer {
         static let seaweed: CGFloat = 1
-        /// Shadows at this level, fish just above.
+        /// Above the seaweed, which grows under the islands, not over the sand.
+        static let islands: CGFloat = 1.5
+        /// Shadows at this level, fish just above, so shadows fall on the sand too.
         static let fish: CGFloat = 2
-        static let rings: CGFloat = 5
     }
 
     func build(in scene: SKScene) {
@@ -107,6 +97,7 @@ final class WaterTheme: Theme {
         )
         scene.addChild(water)
         seaweed.build(in: scene, zPosition: Layer.seaweed)
+        islands.build(in: scene, zPosition: Layer.islands)
         school.build(in: scene, zPosition: Layer.fish)
     }
 
@@ -132,9 +123,9 @@ final class WaterTheme: Theme {
             }
         }
         writeRipples()
-        animateRings(time: time)
+        islands.update(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
-        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fields)
+        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields)
         return isActive || seaweedMoves || fishFlee
     }
 
@@ -205,65 +196,13 @@ final class WaterTheme: Theme {
         }
     }
 
-    // MARK: - Rings around icons
+    // MARK: - Icons
 
     private func layOutIcons(_ obstacles: [CGRect]) {
         self.obstacles = obstacles
         fields = obstacles.map { ObstacleField(rect: $0, margin: 6) }
-        rings.forEach { $0.node.removeFromParent() }
-        rings = []
-        guard let scene else { return }
-        for field in fields {
-            for phase in [0, 0.5] as [CGFloat] {
-                let node = SKSpriteNode(texture: ringTexture)
-                node.size = CGSize(width: field.radius * 1.5, height: field.radius * 1.5)
-                node.position = field.center
-                node.alpha = 0
-                node.blendMode = .add
-                node.zPosition = Layer.rings
-                scene.addChild(node)
-                rings.append(Ring(node: node, phase: phase, drawnScale: 1, drawnAlpha: 0))
-            }
-        }
-    }
-
-    /// Each icon breathes out a slow ring, like something floating on still water.
-    private func animateRings(time: CGFloat) {
-        for index in rings.indices {
-            var ring = rings[index]
-            let cycle = (time / Tuning.ringPeriod + ring.phase).truncatingRemainder(dividingBy: 1)
-            let scale = 1 + Tuning.ringGrowth * cycle
-            // Fades in quickly, then out as it spreads.
-            let alpha = Tuning.ringAlpha * min(cycle * 6, 1) * (1 - cycle)
-            if abs(scale - ring.drawnScale) >= Tuning.minimumScaleChange
-                || abs(alpha - ring.drawnAlpha) >= Tuning.minimumAlphaChange {
-                ring.node.setScale(scale)
-                ring.node.alpha = alpha
-                ring.drawnScale = scale
-                ring.drawnAlpha = alpha
-                rings[index] = ring
-            }
-        }
-    }
-
-    private static func ringTexture() -> SKTexture {
-        let side = 256
-        let context = CGContext(
-            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        let center = CGPoint(x: side / 2, y: side / 2)
-        let colors = [
-            NSColor(calibratedRed: 0.6, green: 0.9, blue: 0.95, alpha: 0).cgColor,
-            NSColor(calibratedRed: 0.6, green: 0.9, blue: 0.95, alpha: 1).cgColor,
-            NSColor(calibratedRed: 0.6, green: 0.9, blue: 0.95, alpha: 0).cgColor,
-        ] as CFArray
-        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
-                                  locations: [0.82, 0.92, 1])!
-        context.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
-                                   endCenter: center, endRadius: CGFloat(side) / 2, options: [])
-        return SKTexture(cgImage: context.makeImage()!)
+        fishFields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.fishMargin) }
+        islands.layOut(obstacles)
     }
 
     // MARK: - Shader
