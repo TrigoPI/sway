@@ -3,11 +3,13 @@ import SpriteKit
 import simd
 
 /// A water surface seen from above: caustics drift over a shallow tropical
-/// lagoon, icons sit on sand islands, the mouse leaves ripples behind it, and
+/// lagoon with shells, starfish and coral on its floor, icons sit on sand islands
+/// with palm trees, the mouse leaves ripples behind it, and
 /// ripples that reach an icon echo off it.
 ///
 /// The water is one full-screen sprite with a fragment shader, so the GPU does
-/// the per-pixel work; the CPU only moves a handful of ripples.
+/// the per-pixel work; the CPU only moves a handful of ripples. Its texture is
+/// what lies on the sea floor, drawn once.
 final class WaterTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.50, blue: 0.56, alpha: 1)
 
@@ -66,6 +68,7 @@ final class WaterTheme: Theme {
     /// The icon areas as the fish see them: as wide as the islands.
     private var fishFields: [ObstacleField] = []
     private let islands = SandIslands()
+    private let palms = PalmGrove()
     private let seaweed = SeaweedBed()
     private let school = FishSchool()
 
@@ -74,8 +77,13 @@ final class WaterTheme: Theme {
         static let seaweed: CGFloat = 1
         /// Above the seaweed, which grows under the islands, not over the sand.
         static let islands: CGFloat = 1.5
+        /// Palm shadows fall on the sand, under the fish.
+        static let palmShadows: CGFloat = 1.6
         /// Shadows at this level, fish just above, so shadows fall on the sand too.
         static let fish: CGFloat = 2
+        /// Trees stand above the water, over the fish (bodies sit a level above
+        /// their shadows, at fish + 1 and up).
+        static let palms: CGFloat = 4
     }
 
     func build(in scene: SKScene) {
@@ -84,7 +92,8 @@ final class WaterTheme: Theme {
         rippleUniforms = (0..<Tuning.rippleCount).map {
             SKUniform(name: "u_r\($0)", vectorFloat4: vector_float4(0, 0, 0, 0))
         }
-        let water = SKSpriteNode(color: backgroundColor, size: size)
+        let water = SKSpriteNode(texture: SeaFloor.texture(size: size))
+        water.size = size
         water.anchorPoint = .zero
         water.position = .zero
         water.zPosition = -1
@@ -98,6 +107,7 @@ final class WaterTheme: Theme {
         scene.addChild(water)
         seaweed.build(in: scene, zPosition: Layer.seaweed)
         islands.build(in: scene, zPosition: Layer.islands)
+        palms.build(in: scene, zPosition: Layer.palms, shadowZPosition: Layer.palmShadows)
         school.build(in: scene, zPosition: Layer.fish)
     }
 
@@ -124,8 +134,10 @@ final class WaterTheme: Theme {
         }
         writeRipples()
         islands.update(time: time)
+        palms.update(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
-        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields)
+        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields,
+                                     shore: islands.shoreDistance(at:))
         return isActive || seaweedMoves || fishFlee
     }
 
@@ -203,6 +215,7 @@ final class WaterTheme: Theme {
         fields = obstacles.map { ObstacleField(rect: $0, margin: 6) }
         fishFields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.fishMargin) }
         islands.layOut(obstacles)
+        palms.layOut(obstacles)
     }
 
     // MARK: - Shader
@@ -245,11 +258,20 @@ final class WaterTheme: Theme {
             vec2 q = (p + wave.xy * 16.0) / 210.0;
             float light = caustic(q, u_t) + 0.6 * caustic(q * 1.7 + 3.1, u_t * 0.8);
 
+            // What lies on the floor (premultiplied), seen through the water: bent
+            // by the ripples and a slow wobble of the surface, its reds absorbed
+            // on the way up, clearer where the lagoon is shallow.
+            vec2 wobble = vec2(sin(p.y * 0.031 + u_t * 8.0 * W), sin(p.x * 0.027 - u_t * 7.0 * W));
+            vec2 bend = (wave.xy * 10.0 + wobble * 1.2) / u_size;
+            vec4 bed = texture2D(u_texture, v_tex_coord + bend);
+            float clarity = mix(0.62, 0.80, v_tex_coord.y);
+
             vec2 v = v_tex_coord - 0.5;
             float vignette = 1.0 - dot(v, v) * 0.45;
             // A shallow lagoon: deeper teal at the bottom, sandy turquoise at the top.
             vec3 lagoon = mix(vec3(0.02, 0.42, 0.50), vec3(0.10, 0.62, 0.64), v_tex_coord.y);
-            vec3 color = lagoon * vignette;
+            vec3 color = lagoon * (1.0 - bed.a * clarity) + bed.rgb * vec3(0.72, 0.92, 0.92) * clarity;
+            color *= vignette;
             color += vec3(0.75, 0.96, 0.92) * light * 0.20;
             color += vec3(0.85, 1.0, 0.98) * max(wave.z, 0.0) * 0.10;
             color -= vec3(0.02, 0.06, 0.06) * max(-wave.z, 0.0);
