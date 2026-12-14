@@ -1,0 +1,55 @@
+import AppKit
+import SpriteKit
+
+/// One look for the wallpaper: what is drawn and how it moves.
+///
+/// The scene owns everything a theme shares (frame loop, mouse, icon areas,
+/// frame rate); a theme owns its nodes and their physics.
+protocol Theme: AnyObject {
+    var backgroundColor: NSColor { get }
+
+    /// Adds the theme's nodes to `scene`, laid out for its size.
+    func build(in scene: SKScene)
+
+    /// Advances one frame.
+    /// - Parameters:
+    ///   - mouse: the pointer in scene coordinates, or nil when it is on another screen.
+    ///   - obstacles: the icon areas to keep away from, in scene coordinates.
+    /// - Returns: whether something moves fast enough to need the full frame rate.
+    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool
+}
+
+/// An icon area seen as a round field that pushes from its centre with a
+/// force fading to zero at its edge, so things can settle next to it without
+/// jittering.
+struct ObstacleField {
+    let center: CGPoint
+    let radius: CGFloat
+
+    init(rect: CGRect, margin: CGFloat) {
+        let expanded = rect.insetBy(dx: -margin, dy: -margin)
+        center = CGPoint(x: rect.midX, y: rect.midY)
+        radius = max(expanded.width, expanded.height) * 0.75
+    }
+
+    /// Cheap bounding-box test before computing the real push.
+    func mayReach(_ point: CGPoint) -> Bool {
+        abs(point.x - center.x) < radius && abs(point.y - center.y) < radius
+    }
+}
+
+/// A push away from `source` that fades out at `radius`.
+func repulsion(from source: CGPoint, at point: CGPoint, radius: CGFloat, strength: CGFloat) -> CGVector {
+    let dx = point.x - source.x
+    let dy = point.y - source.y
+    let distance = max(hypot(dx, dy), 0.001)
+    guard distance < radius else { return .zero }
+    let falloff = 1 - distance / radius
+    let magnitude = strength * falloff * falloff
+    return CGVector(dx: dx / distance * magnitude, dy: dy / distance * magnitude)
+}
+
+func += (lhs: inout CGVector, rhs: CGVector) {
+    lhs.dx += rhs.dx
+    lhs.dy += rhs.dy
+}

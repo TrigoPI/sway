@@ -8,7 +8,7 @@ final class DesktopWindow: NSWindow {
     private let skView: SKView
 
     init(screen: NSScreen) {
-        scene = WallpaperScene(size: screen.frame.size, screenFrame: screen.frame)
+        scene = WallpaperScene(size: screen.frame.size, screenFrame: screen.frame, theme: DotsTheme())
         skView = SKView(frame: NSRect(origin: .zero, size: screen.frame.size))
 
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
