@@ -1,11 +1,39 @@
 import AppKit
 import SpriteKit
 
-/// The animated wallpaper for one screen. Scene coordinates match the window:
-/// origin at the bottom-left of the screen, in points.
+/// The animated wallpaper for one screen: a field of dots that sway gently,
+/// get pushed away by the mouse pointer and flow around obstacles.
+///
+/// Scene coordinates match the window: origin at the bottom-left of the
+/// screen, in points.
 final class WallpaperScene: SKScene {
     /// The screen's frame in global Cocoa coordinates.
     let screenFrame: CGRect
+
+    /// Areas the dots keep away from, in scene coordinates.
+    var obstacles: [CGRect] = []
+
+    private struct Particle {
+        let home: CGPoint
+        var position: CGPoint
+        var velocity: CGVector
+        let node: SKSpriteNode
+    }
+
+    private enum Tuning {
+        static let spacing: CGFloat = 22
+        static let dotSize: CGFloat = 3
+        static let spring: CGFloat = 14
+        static let damping: CGFloat = 5
+        static let mouseRadius: CGFloat = 150
+        static let mouseStrength: CGFloat = 4200
+        static let obstacleMargin: CGFloat = 26
+        static let obstacleStrength: CGFloat = 3000
+        static let swayAmplitude: CGFloat = 5
+    }
+
+    private var particles: [Particle] = []
+    private var lastUpdate: TimeInterval?
 
     init(size: CGSize, screenFrame: CGRect) {
         self.screenFrame = screenFrame
@@ -13,9 +41,131 @@ final class WallpaperScene: SKScene {
         scaleMode = .resizeFill
         anchorPoint = .zero
         backgroundColor = NSColor(calibratedRed: 0.04, green: 0.05, blue: 0.09, alpha: 1)
+        buildParticles()
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
+
+    private func buildParticles() {
+        let texture = Self.dotTexture()
+        let columns = Int(size.width / Tuning.spacing) + 1
+        let rows = Int(size.height / Tuning.spacing) + 1
+
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let home = CGPoint(
+                    x: (CGFloat(column) + 0.5) * Tuning.spacing,
+                    y: (CGFloat(row) + 0.5) * Tuning.spacing
+                )
+                let node = SKSpriteNode(texture: texture)
+                node.size = CGSize(width: Tuning.dotSize, height: Tuning.dotSize)
+                node.position = home
+                node.color = Self.color(at: home, in: size)
+                node.colorBlendFactor = 1
+                node.alpha = 0.3
+                addChild(node)
+                particles.append(Particle(home: home, position: home, velocity: .zero, node: node))
+            }
+        }
+    }
+
+    override func update(_ currentTime: TimeInterval) {
+        let dt = CGFloat(min(currentTime - (lastUpdate ?? currentTime), 1.0 / 30))
+        lastUpdate = currentTime
+        guard dt > 0 else { return }
+
+        let mouse = mouseLocationInScene()
+        let time = CGFloat(currentTime)
+        let decay = exp(-Tuning.damping * dt)
+        let expandedObstacles = obstacles.map {
+            $0.insetBy(dx: -Tuning.obstacleMargin, dy: -Tuning.obstacleMargin)
+        }
+
+        for index in particles.indices {
+            var particle = particles[index]
+            let home = particle.home
+
+            // Where the dot would rest right now: its home, drifting in a slow wind.
+            let target = CGPoint(
+                x: home.x + sin(time * 0.6 + home.x * 0.008 + home.y * 0.004) * Tuning.swayAmplitude,
+                y: home.y + cos(time * 0.5 + home.y * 0.01) * Tuning.swayAmplitude * 0.7
+            )
+            var force = CGVector(
+                dx: (target.x - particle.position.x) * Tuning.spring,
+                dy: (target.y - particle.position.y) * Tuning.spring
+            )
+
+            if let mouse {
+                force += Self.repulsion(
+                    from: mouse, at: particle.position,
+                    radius: Tuning.mouseRadius, strength: Tuning.mouseStrength
+                )
+            }
+
+            for rect in expandedObstacles where rect.contains(particle.position) {
+                let center = CGPoint(x: rect.midX, y: rect.midY)
+                let radius = max(rect.width, rect.height) * 0.75
+                force += Self.repulsion(
+                    from: center, at: particle.position,
+                    radius: radius, strength: Tuning.obstacleStrength
+                )
+            }
+
+            particle.velocity = CGVector(
+                dx: (particle.velocity.dx + force.dx * dt) * decay,
+                dy: (particle.velocity.dy + force.dy * dt) * decay
+            )
+            particle.position.x += particle.velocity.dx * dt
+            particle.position.y += particle.velocity.dy * dt
+
+            // Disturbed dots glow and grow a little.
+            let displacement = hypot(particle.position.x - target.x, particle.position.y - target.y)
+            let excitement = min(displacement / 40, 1)
+            particle.node.position = particle.position
+            particle.node.alpha = 0.25 + excitement * 0.75
+            particle.node.setScale(1 + excitement * 1.2)
+
+            particles[index] = particle
+        }
+    }
+
+    /// The pointer position in this scene, or nil when it is on another screen.
+    private func mouseLocationInScene() -> CGPoint? {
+        let global = NSEvent.mouseLocation
+        guard screenFrame.contains(global) else { return nil }
+        return CGPoint(x: global.x - screenFrame.minX, y: global.y - screenFrame.minY)
+    }
+
+    /// A push away from `source` that fades out at `radius`.
+    private static func repulsion(from source: CGPoint, at point: CGPoint, radius: CGFloat, strength: CGFloat) -> CGVector {
+        let dx = point.x - source.x
+        let dy = point.y - source.y
+        let distance = max(hypot(dx, dy), 0.001)
+        guard distance < radius else { return .zero }
+        let falloff = 1 - distance / radius
+        let magnitude = strength * falloff * falloff
+        return CGVector(dx: dx / distance * magnitude, dy: dy / distance * magnitude)
+    }
+
+    /// Teal on the left fading to violet on the right.
+    private static func color(at point: CGPoint, in size: CGSize) -> NSColor {
+        let t = point.x / max(size.width, 1)
+        return NSColor(calibratedHue: 0.5 + t * 0.28, saturation: 0.55, brightness: 1, alpha: 1)
+    }
+
+    private static func dotTexture() -> SKTexture {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+        return SKTexture(image: image)
+    }
+}
+
+private func += (lhs: inout CGVector, rhs: CGVector) {
+    lhs.dx += rhs.dx
+    lhs.dy += rhs.dy
 }
