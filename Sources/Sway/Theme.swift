@@ -32,9 +32,12 @@ struct ObstacleField {
         radius = max(expanded.width, expanded.height) * 0.75
     }
 
-    /// Cheap bounding-box test before computing the real push.
-    func mayReach(_ point: CGPoint) -> Bool {
-        abs(point.x - center.x) < radius && abs(point.y - center.y) < radius
+    /// Cheap bounding-box test before computing the real push. Pass the same
+    /// `padding` as to `repulsion`, or the push would stop short of its reach
+    /// and switch on and off at the box's edge.
+    func mayReach(_ point: CGPoint, padding: CGFloat = 0) -> Bool {
+        let reach = radius + padding
+        return abs(point.x - center.x) < reach && abs(point.y - center.y) < reach
     }
 }
 

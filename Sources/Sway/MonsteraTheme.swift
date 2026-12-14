@@ -135,7 +135,7 @@ final class MonsteraTheme: Theme {
                     push += repulsion(from: mouse, at: point, radius: Tuning.mouseRadius,
                                       strength: Tuning.mouseStrength, padding: halfWidth)
                 }
-                for field in fields where field.mayReach(point) {
+                for field in fields where field.mayReach(point, padding: halfWidth) {
                     push += repulsion(from: field.center, at: point, radius: field.radius,
                                       strength: Tuning.obstacleStrength, padding: halfWidth)
                     // How deep the blade around this point lies over the icon itself.
