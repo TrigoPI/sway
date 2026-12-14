@@ -3,7 +3,8 @@ import SpriteKit
 import simd
 
 /// A water surface seen from above: caustics drift over a shallow tropical
-/// lagoon with shells, starfish and coral on its floor, icons sit on sand islands, the mouse leaves ripples behind it, and
+/// lagoon with shells, starfish and coral on its floor, icons sit on sand islands
+/// with palm trees, the mouse leaves ripples behind it, and
 /// ripples that reach an icon echo off it.
 ///
 /// The water is one full-screen sprite with a fragment shader, so the GPU does
@@ -67,6 +68,7 @@ final class WaterTheme: Theme {
     /// The icon areas as the fish see them: as wide as the islands.
     private var fishFields: [ObstacleField] = []
     private let islands = SandIslands()
+    private let palms = PalmGrove()
     private let seaweed = SeaweedBed()
     private let school = FishSchool()
 
@@ -75,8 +77,12 @@ final class WaterTheme: Theme {
         static let seaweed: CGFloat = 1
         /// Above the seaweed, which grows under the islands, not over the sand.
         static let islands: CGFloat = 1.5
+        /// Palm shadows fall on the sand, under the fish.
+        static let palmShadows: CGFloat = 1.6
         /// Shadows at this level, fish just above, so shadows fall on the sand too.
         static let fish: CGFloat = 2
+        /// Crowns stand above the water, over the fish.
+        static let palms: CGFloat = 2.5
     }
 
     func build(in scene: SKScene) {
@@ -100,6 +106,7 @@ final class WaterTheme: Theme {
         scene.addChild(water)
         seaweed.build(in: scene, zPosition: Layer.seaweed)
         islands.build(in: scene, zPosition: Layer.islands)
+        palms.build(in: scene, zPosition: Layer.palms, shadowZPosition: Layer.palmShadows)
         school.build(in: scene, zPosition: Layer.fish)
     }
 
@@ -126,6 +133,7 @@ final class WaterTheme: Theme {
         }
         writeRipples()
         islands.update(time: time)
+        palms.update(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
         let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields)
         return isActive || seaweedMoves || fishFlee
@@ -205,6 +213,7 @@ final class WaterTheme: Theme {
         fields = obstacles.map { ObstacleField(rect: $0, margin: 6) }
         fishFields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.fishMargin) }
         islands.layOut(obstacles)
+        palms.layOut(obstacles)
     }
 
     // MARK: - Shader
