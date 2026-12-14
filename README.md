@@ -40,4 +40,5 @@ Sway follows GitHub flow:
   should ship: patch for fixes, minor for features, major for breaking changes.
 - Every push to `main` builds the app and publishes it as release
   `v<version>`. If that release already exists, nothing is published; the
-  pull request check warns about this before merging.
+  pull request check warns about this before merging. Pushes that only change
+  Markdown files (README, CLAUDE.md) skip the build and release entirely.

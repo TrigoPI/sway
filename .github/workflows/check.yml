@@ -3,6 +3,8 @@ name: Check
 on:
   pull_request:
     branches: [main]
+    # Docs-only changes never ship, so don't build or release for them.
+    paths-ignore: ['**.md']
 
 jobs:
   build:
