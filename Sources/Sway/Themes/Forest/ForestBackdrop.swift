@@ -187,10 +187,9 @@ struct ForestBackdrop {
                 var color = Palette.grass[min(max(Int(level), 0), Palette.grass.count - 1)]
 
                 let along = Double(y) / top
-                let center = w * (0.50 + 0.07 * sin(along * 3.2 + 1.2) + 0.08 * along)
-                let half = w * 0.075 * pow(max(1 - along, 0), 1.3) + 1.5
+                let path = Self.path(along: along)
                 let edge = (layout.noise.noise(Double(x) / 3, Double(y) / 3) - 0.5) * 3
-                if along < 0.9, abs(Double(x) - center) < half + edge {
+                if along < 0.9, abs(Double(x) - w * path.center) < w * path.half + 1.5 + edge {
                     let tone = layout.noise.noise(Double(x) / 4, Double(y) / 2) * 1.4 + light * 3.6 + dither * 0.8 - far
                     color = Palette.path[min(max(Int(tone), 0), Palette.path.count - 1)]
                 }
@@ -198,6 +197,15 @@ struct ForestBackdrop {
             }
         }
     }
+
+    /// The path across the ground, `along` it from 0 at the bottom edge to 1
+    /// where the ground ends: its middle and half its width, in unit width.
+    static func path(along: Double) -> (center: Double, half: Double) {
+        (0.50 + 0.07 * sin(along * 3.2 + 1.2) + 0.08 * along, 0.075 * pow(max(1 - along, 0), 1.3))
+    }
+
+    /// The far edge of the ground, in unit height, where it is lowest.
+    static let groundLow = 0.245
 
     /// A great trunk at each edge, lit from the clearing, with roots at its
     /// foot, and a branch leaving the left one for the canopy.

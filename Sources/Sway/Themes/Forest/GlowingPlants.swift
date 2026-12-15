@@ -2,7 +2,8 @@ import AppKit
 import SpriteKit
 
 /// The Forest theme's glowing plants: bluebells, lanterns, fiddleheads and
-/// buds standing in the grass along the bottom of the wood, swaying in the
+/// buds standing on the lawn in the middle of the wood, between the bushes
+/// and the ferns and off the path, swaying in the
 /// breeze and bending away from the mouse. Each casts a pool of light, which
 /// flares when the mouse brushes the plant and dims again, and a brushed
 /// plant shakes off a few motes of glowing dust that drift up and fade.
@@ -17,9 +18,13 @@ final class GlowingPlants {
     enum Tuning {
         static let seed: UInt64 = 0x6_10_9A27
         /// Plants per hundred points of screen width.
-        static let density: CGFloat = 2.6
-        /// The band they grow in, in unit screen height.
-        static let band: CGFloat = 0.2
+        static let density: CGFloat = 1.8
+        /// The lawn they grow on, in unit screen coordinates: clear of the
+        /// mound of bushes on the left and the ferns on the right, and under
+        /// the shrubs at the ground's far edge.
+        static let lawn = (left: 0.33, right: 0.74, bottom: 0.02, top: 0.2)
+        /// How far from the path's edge a plant keeps, in unit width.
+        static let pathMargin = 0.012
         /// Variants drawn per species; each plant picks one and may mirror it.
         static let variants = 3
         static let sway = SwayingBlade.Tuning(
@@ -73,9 +78,9 @@ final class GlowingPlants {
         for _ in 0..<count {
             let variant = variants.randomElement(using: &random)!
             // On the grid: the middle column's centre and the bottom row's foot.
-            let x = (CGFloat.random(in: 0..<size.width, using: &random) / pixel).rounded(.down) * pixel + pixel / 2
-            let y = (size.height * Tuning.band * pow(.random(in: 0...1, using: &random), 1.3) / pixel)
-                .rounded(.down) * pixel
+            let spot = Self.lawnSpot(&random)
+            let x = (size.width * spot.x / pixel).rounded(.down) * pixel + pixel / 2
+            let y = (size.height * spot.y / pixel).rounded(.down) * pixel
             let side: CGFloat = Bool.random(using: &random) ? 1 : -1
             let node = SKSpriteNode(texture: variant.frames[variant.reach])
             node.anchorPoint = CGPoint(x: 0.5, y: 0)
@@ -107,6 +112,18 @@ final class GlowingPlants {
     }
 
     /// Fades out the plants an icon area overlaps.
+    /// A spot on the lawn off the path, in unit screen coordinates, more
+    /// often nearer the front.
+    private static func lawnSpot(_ random: inout SeededRandom) -> CGPoint {
+        let lawn = Tuning.lawn
+        while true {
+            let u = Double.random(in: lawn.left...lawn.right, using: &random)
+            let v = lawn.bottom + (lawn.top - lawn.bottom) * pow(.random(in: 0...1, using: &random), 1.2)
+            let path = ForestBackdrop.path(along: v / ForestBackdrop.groundLow)
+            if abs(u - path.center) > path.half + Tuning.pathMargin { return CGPoint(x: u, y: v) }
+        }
+    }
+
     func layOut(_ obstacles: [CGRect]) {
         for index in plants.indices {
             let bounds = plants[index].bounds.insetBy(dx: -Tuning.iconMargin, dy: -Tuning.iconMargin)
