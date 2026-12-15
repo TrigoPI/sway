@@ -11,8 +11,8 @@ import simd
 /// The sky is one full-screen sprite with a fragment shader. Its texture is
 /// the sky drawn once at one texel per art pixel; the galaxy is a second
 /// texture drawn face-on, which the shader tilts and turns, so the CPU only
-/// hands it an angle. The shader works on the centre of each art pixel, so
-/// everything stays on the same grid of crisp blocks.
+/// hands it an angle. The sky is drawn on the grid of art pixels; the
+/// galaxy's own blocks turn smoothly across it.
 final class SpaceTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.06, green: 0.05, blue: 0.12, alpha: 1)
 
@@ -139,11 +139,12 @@ final class SpaceTheme: Theme {
         placeGalaxy(CGPoint(x: spot.x / size.width, y: spot.y / size.height))
     }
 
-    /// Turns the galaxy, writing the angle only once its rim has moved a point.
+    /// Turns the galaxy, writing the angle once its rim has moved a quarter
+    /// point (half a pixel on a Retina screen), so the turn looks continuous.
     private func turnGalaxy(time: CGFloat) {
         let angle = time.truncatingRemainder(dividingBy: Tuning.galaxyPeriod) / Tuning.galaxyPeriod * 2 * .pi
         let rim = size.width * Tuning.galaxyRadius
-        guard galaxyAngle.isNaN || abs(angle - galaxyAngle) * rim >= 1 else { return }
+        guard galaxyAngle.isNaN || abs(angle - galaxyAngle) * rim >= 0.25 else { return }
         galaxyAngle = angle
         galaxyUniform.vectorFloat4Value = vector_float4(Float(galaxyCenter.x), Float(galaxyCenter.y),
                                                         Float(cos(angle)), Float(sin(angle)))
@@ -209,8 +210,12 @@ final class SpaceTheme: Theme {
         color *= mix(1.0, 0.4 + 0.6 * floor(twinkle * 2.0 + 0.5) / 2.0, bright);
 
         // The galaxy: undo the slant, the tilt and the turn to find the
-        // point of the face-on disc under this art pixel.
-        vec2 l = (cell + 0.5) * PIXEL - u_g.xy;
+        // point of the face-on disc under this screen point. It is sampled
+        // here rather than at the art pixel's centre, so its blocks turn as
+        // a whole instead of flickering from one grid cell to the next; the
+        // lens moves it by as much as it moves this art pixel.
+        vec2 p = v_tex_coord * u_size;
+        vec2 l = p + (cell + 0.5) * PIXEL - q - u_g.xy;
         l = vec2(u_shape.z * l.x + u_shape.w * l.y, -u_shape.w * l.x + u_shape.z * l.y);
         l.y /= u_shape.y;
         l = vec2(u_g.z * l.x + u_g.w * l.y, -u_g.w * l.x + u_g.z * l.y);

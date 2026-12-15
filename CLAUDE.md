@@ -64,8 +64,9 @@ macOS 14+, universal (arm64 + x86_64).
     and the galaxy (face-on) are drawn once at one texel per art pixel in an
     exact palette (`PixelCanvas`); one full-screen shader tilts and turns the
     galaxy, twinkles the stars and bends the sky around a moving mouse (a
-    lens), working on whole art pixels so all of it stays on the 4-point grid.
-    The CPU only passes an angle and the lens.
+    lens). The sky stays on the 4-point grid; the galaxy is sampled at each
+    screen point so its blocks turn smoothly instead of flickering from cell
+    to cell. The CPU only passes an angle and the lens.
   - `SpaceArt.swift`, `Sparkles.swift`, `Moons.swift` — the Space theme's
     sprites, drawn once and packed in one atlas: cross-shaped sparkles that
     flare by swapping textures, shooting stars on the grid's diagonal, and a
