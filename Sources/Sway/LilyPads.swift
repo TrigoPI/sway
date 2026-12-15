@@ -163,7 +163,8 @@ final class LilyPads {
             one.velocity.dy += force.dy * dt
             one.position.x += one.velocity.dx * dt
             one.position.y += one.velocity.dy * dt
-            if hypot(one.velocity.dx, one.velocity.dy) > Tuning.moving { isActive = true }
+            // A leaf's own drift is slow enough for the idle rate: only motion beyond it counts.
+            if hypot(one.velocity.dx - one.drift.dx, one.velocity.dy - one.drift.dy) > Tuning.moving { isActive = true }
 
             let screen = PondTheme.Perspective.toScreen(one.position)
             if abs(screen.x - one.drawn.x) >= 0.5 || abs(screen.y - one.drawn.y) >= 0.5 {

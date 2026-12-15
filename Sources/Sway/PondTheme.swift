@@ -11,10 +11,11 @@ import simd
 /// up the screen looks shorter. Things that stand (reeds, flowers) are drawn
 /// upright, and what is lower on screen is nearer, so drawn in front.
 ///
-/// Everything is drawn smoothly, then pixelated as a whole by one shader on an
-/// effect node that reads its render back in blocks, so moving and rotating
-/// things stay on the same pixel grid. That costs one more full-screen pass on
-/// the GPU and nothing on the CPU.
+/// Everything is pixelated as a whole by an effect node: its content is
+/// shrunk by the art pixel's size, so the effect renders it at about one texel
+/// per art pixel, and a shader draws each texel back as one crisp block. Moving
+/// and rotating things stay on the same pixel grid, and the extra pass stays
+/// small.
 final class PondTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.15, blue: 0.20, alpha: 1)
 
@@ -33,6 +34,11 @@ final class PondTheme: Theme {
     enum Tuning {
         /// Side of one art pixel, in points.
         static let pixel: CGFloat = 4
+        /// How far past the screen edges the pixelated layer's render reaches,
+        /// in points: more than anything inside it ever sticks out (a koi
+        /// turning at the edge, a pad bobbing), so its frame never changes. A
+        /// whole number of art pixels, so the render's texels line up with them.
+        static let bleed = CGSize(width: 220, height: 140)
         /// Ripple slots in the shader; a ripple with no free slot is dropped.
         static let rippleCount = 6
         /// How fast a ring spreads, in plane points per second. Must match the shader.
@@ -76,10 +82,19 @@ final class PondTheme: Theme {
     }
 
     private let pixelator = SKEffectNode()
-    /// The effect node's render covers its children's frame; the shader needs
-    /// it to keep its pixel grid fixed to the screen.
+    /// Holds everything pixelated, shrunk by the art pixel's size inside the
+    /// effect node, which grows it back: the effect renders at about one
+    /// texel per art pixel instead of the screen's full resolution.
+    private let content = SKNode()
+    /// The effect node's render covers its children's frame, and is made again
+    /// whenever that frame changes, which is costly; a clear sprite past the
+    /// screen's edges holds it still. The shader needs it to keep its pixel
+    /// grid fixed to the screen.
     private var renderFrame: CGRect = .null
     private let frameUniform = SKUniform(name: "u_frame", vectorFloat4: vector_float4(0, 0, 1, 1))
+    /// One texel of the render, in scene points: the art pixel over the screen's scale.
+    private let texelUniform = SKUniform(name: "u_texel", float: Float(Tuning.pixel / 2))
+    private var screenScale: CGFloat?
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private var rippleUniforms: [SKUniform] = []
     private var ripples = Array(repeating: Ripple.none, count: Tuning.rippleCount)
@@ -102,9 +117,19 @@ final class PondTheme: Theme {
         pixelator.shouldRasterize = false
         pixelator.shader = SKShader(
             source: Self.pixelShaderSource,
-            uniforms: [SKUniform(name: "u_pixel", float: Float(Tuning.pixel)), frameUniform]
+            uniforms: [SKUniform(name: "u_pixel", float: Float(Tuning.pixel)), frameUniform, texelUniform]
         )
         scene.addChild(pixelator)
+        pixelator.setScale(Tuning.pixel)
+        content.setScale(1 / Tuning.pixel)
+        pixelator.addChild(content)
+        let extent = CGRect(origin: .zero, size: size)
+            .insetBy(dx: -Tuning.bleed.width, dy: -Tuning.bleed.height)
+        let frameHolder = SKSpriteNode(color: .clear, size: extent.size)
+        frameHolder.anchorPoint = .zero
+        frameHolder.position = extent.origin
+        frameHolder.zPosition = Layer.water - 1
+        content.addChild(frameHolder)
 
         rippleUniforms = (0..<Tuning.rippleCount).map {
             SKUniform(name: "u_r\($0)", vectorFloat4: vector_float4(0, 0, 0, 0))
@@ -121,15 +146,15 @@ final class PondTheme: Theme {
                 timeUniform,
             ] + rippleUniforms
         )
-        pixelator.addChild(water)
+        content.addChild(water)
 
         plane.yScale = Perspective.squash
         plane.zPosition = Layer.plane
-        pixelator.addChild(plane)
+        content.addChild(plane)
         school.build(in: plane, size: CGSize(width: size.width, height: size.height / Perspective.squash),
                      zPosition: 0)
-        pads.build(in: pixelator, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
-        reeds.build(in: pixelator, size: size, zPosition: Layer.reeds)
+        pads.build(in: content, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
+        reeds.build(in: content, size: size, zPosition: Layer.reeds)
         updateRenderFrame()
     }
 
@@ -164,8 +189,13 @@ final class PondTheme: Theme {
         return isActive || koiFlee || padsMove || reedsMove
     }
 
-    /// Hands the pixel shader the frame it renders, when it changes.
+    /// Hands the pixel shader the frame it renders and the size of its texels,
+    /// when they change; with the frame held still, that is only once.
     private func updateRenderFrame() {
+        if let scale = pixelator.scene?.view?.window?.backingScaleFactor, scale != screenScale {
+            screenScale = scale
+            texelUniform.floatValue = Float(Tuning.pixel / scale)
+        }
         let frame = pixelator.calculateAccumulatedFrame()
         guard frame != renderFrame, frame.width > 0, frame.height > 0 else { return }
         renderFrame = frame
@@ -207,13 +237,15 @@ final class PondTheme: Theme {
     // MARK: - Shaders
 
     /// Reads the layer's render back in blocks of u_pixel points, each taking
-    /// the colour at its centre. u_frame is the render's origin and size in
-    /// scene points, so the blocks line up with the screen.
+    /// the colour of one texel inside it, sampled at that texel's centre so the
+    /// filtering mixes in no neighbour. u_frame is the render's origin and size
+    /// in scene points, so the blocks line up with the screen; u_texel is one
+    /// texel, in scene points.
     private static let pixelShaderSource = """
     void main() {
         vec2 p = u_frame.xy + v_tex_coord * u_frame.zw;
-        vec2 center = (floor(p / u_pixel) + 0.5) * u_pixel;
-        gl_FragColor = texture2D(u_texture, (center - u_frame.xy) / u_frame.zw);
+        vec2 sample = floor(p / u_pixel) * u_pixel + u_texel * 0.5;
+        gl_FragColor = texture2D(u_texture, (sample - u_frame.xy) / u_frame.zw);
     }
     """
 
