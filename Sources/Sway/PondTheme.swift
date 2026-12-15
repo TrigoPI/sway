@@ -44,6 +44,8 @@ final class PondTheme: Theme {
         static let mouseStep: CGFloat = 90
         /// Mouse speed, in plane points per second, that gives a full-strength ripple.
         static let fullStrengthSpeed: CGFloat = 1400
+        /// How far beyond an icon area the koi keep away, in plane points.
+        static let koiMargin: CGFloat = 30
         /// Where lily pads gather, in unit screen coordinates; stems grow from under them.
         static let clusters = [
             CGPoint(x: 0.10, y: 0.80), CGPoint(x: 0.62, y: 0.93), CGPoint(x: 0.82, y: 0.30),
@@ -65,6 +67,8 @@ final class PondTheme: Theme {
     /// Drawing order inside the pixelated layer.
     private enum Layer {
         static let water: CGFloat = -1
+        /// The water plane's moving things: the koi.
+        static let plane: CGFloat = 1
     }
 
     private let pixelator = SKEffectNode()
@@ -78,6 +82,11 @@ final class PondTheme: Theme {
     private var slotWasAlive = Array(repeating: false, count: Tuning.rippleCount)
     private var lastRippleMouse: CGPoint?
     private var lastRippleTime: CGFloat = 0
+    /// The water plane: its children are laid out in plane points and seen squashed.
+    private let plane = SKNode()
+    private let school = FishSchool(look: .koi)
+    private var obstacles: [CGRect] = []
+    private var koiFields: [ObstacleField] = []
 
     func build(in scene: SKScene) {
         let size = scene.size
@@ -105,6 +114,12 @@ final class PondTheme: Theme {
             ] + rippleUniforms
         )
         pixelator.addChild(water)
+
+        plane.yScale = Perspective.squash
+        plane.zPosition = Layer.plane
+        pixelator.addChild(plane)
+        school.build(in: plane, size: CGSize(width: size.width, height: size.height / Perspective.squash),
+                     zPosition: 0)
         updateRenderFrame()
     }
 
@@ -113,7 +128,12 @@ final class PondTheme: Theme {
         // the shader's float precise for days.
         timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: 120))
 
-        followMouse(mouse.map(Perspective.toPlane), dt: dt, time: time)
+        if obstacles != self.obstacles {
+            self.obstacles = obstacles
+            koiFields = obstacles.map { ObstacleField(rect: Perspective.toPlane($0), margin: Tuning.koiMargin) }
+        }
+        let planeMouse = mouse.map(Perspective.toPlane)
+        followMouse(planeMouse, dt: dt, time: time)
         var isActive = false
         for index in ripples.indices where ripples[index].strength > 0 {
             ripples[index].age += dt
@@ -124,8 +144,9 @@ final class PondTheme: Theme {
             }
         }
         writeRipples()
+        let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: koiFields)
         updateRenderFrame()
-        return isActive
+        return isActive || koiFlee
     }
 
     /// Hands the pixel shader the frame it renders, when it changes.

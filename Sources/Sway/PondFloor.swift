@@ -45,6 +45,8 @@ enum PondFloor {
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
+        // Hard edges, so the pixelation picks only the palette's colours.
+        context.setShouldAntialias(false)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         var random = SeededRandom(seed: Tuning.seed)
@@ -66,7 +68,7 @@ enum PondFloor {
         for root in roots { drawStem(from: root, random: &random, in: context) }
 
         let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .linear
+        texture.filteringMode = .nearest
         return texture
     }
 
