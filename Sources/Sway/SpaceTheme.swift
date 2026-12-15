@@ -3,7 +3,9 @@ import SpriteKit
 import simd
 
 /// Deep space in pixel art: a dark violet sky with a band of blue nebula and
-/// twinkling stars, and a large spiral galaxy, tilted, turning very slowly.
+/// twinkling stars, a large spiral galaxy, tilted, turning very slowly,
+/// bright crosses of light that flare now and then, and a small moon
+/// orbiting each icon.
 ///
 /// The sky is one full-screen sprite with a fragment shader. Its texture is
 /// the sky drawn once at one texel per art pixel; the galaxy is a second
@@ -41,6 +43,14 @@ final class SpaceTheme: Theme {
     private var galaxyCenter: CGPoint = .zero
     private var galaxyAngle: CGFloat = .nan
     private var obstacles: [CGRect] = []
+    private let sparkles = StarSparkles()
+    private let moons = IconMoons()
+
+    /// Drawing order over the sky.
+    private enum Layer {
+        static let sparkles: CGFloat = 1
+        static let moons: CGFloat = 2
+    }
 
     func build(in scene: SKScene) {
         size = scene.size
@@ -69,6 +79,10 @@ final class SpaceTheme: Theme {
             ]
         )
         scene.addChild(sky)
+
+        let art = SpaceArt()
+        sparkles.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.sparkles)
+        moons.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.moons)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -78,8 +92,12 @@ final class SpaceTheme: Theme {
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             moveGalaxyOffIcons()
+            sparkles.layOut(obstacles)
+            moons.layOut(obstacles)
         }
         turnGalaxy(time: time)
+        sparkles.update(time: time)
+        moons.update(time: time)
         return false
     }
 
