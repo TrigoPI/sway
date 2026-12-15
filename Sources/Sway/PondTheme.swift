@@ -1,0 +1,229 @@
+import AppKit
+import SpriteKit
+import simd
+
+/// A koi pond in pixel art, seen in three-quarter view: dark water with
+/// reddish stems under it, koi, lily pads and a clump of reeds; the mouse
+/// leaves ripples behind it.
+///
+/// The water lies on a plane seen at a slant, squashed vertically by
+/// `Perspective.squash`: a ring on the water shows as an ellipse, a koi swimming
+/// up the screen looks shorter. Things that stand (reeds, flowers) are drawn
+/// upright, and what is lower on screen is nearer, so drawn in front.
+///
+/// Everything is drawn smoothly, then pixelated as a whole by one shader on an
+/// effect node that reads its render back in blocks, so moving and rotating
+/// things stay on the same pixel grid. That costs one more full-screen pass on
+/// the GPU and nothing on the CPU.
+final class PondTheme: Theme {
+    let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.15, blue: 0.20, alpha: 1)
+
+    /// How the water plane maps to the screen.
+    enum Perspective {
+        /// Screen points per plane point, vertically; horizontally it is 1.
+        static let squash: CGFloat = 0.6
+
+        static func toScreen(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: p.y * squash) }
+        static func toPlane(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: p.y / squash) }
+        static func toPlane(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX, y: rect.minY / squash, width: rect.width, height: rect.height / squash)
+        }
+    }
+
+    enum Tuning {
+        /// Side of one art pixel, in points.
+        static let pixel: CGFloat = 4
+        /// Ripple slots in the shader; a ripple with no free slot is dropped.
+        static let rippleCount = 6
+        /// How fast a ring spreads, in plane points per second. Must match the shader.
+        static let rippleSpeed: CGFloat = 120
+        /// How fast a ripple fades, per second, and the amplitude under which it is dropped.
+        static let rippleDecay: CGFloat = 1.1
+        static let rippleFloor: CGFloat = 0.04
+        /// Distance the mouse travels on the water between two ripples, in plane points.
+        static let mouseStep: CGFloat = 90
+        /// Mouse speed, in plane points per second, that gives a full-strength ripple.
+        static let fullStrengthSpeed: CGFloat = 1400
+    }
+
+    private struct Ripple {
+        var center: CGPoint
+        var age: CGFloat
+        var strength: CGFloat
+
+        var amplitude: CGFloat { strength * exp(-Tuning.rippleDecay * age) }
+        var isAlive: Bool { strength > 0 && amplitude > Tuning.rippleFloor }
+
+        static let none = Ripple(center: .zero, age: 0, strength: 0)
+    }
+
+    /// Drawing order inside the pixelated layer.
+    private enum Layer {
+        static let water: CGFloat = -1
+    }
+
+    private let pixelator = SKEffectNode()
+    /// The effect node's render covers its children's frame; the shader needs
+    /// it to keep its pixel grid fixed to the screen.
+    private var renderFrame: CGRect = .null
+    private let frameUniform = SKUniform(name: "u_frame", vectorFloat4: vector_float4(0, 0, 1, 1))
+    private let timeUniform = SKUniform(name: "u_t", float: 0)
+    private var rippleUniforms: [SKUniform] = []
+    private var ripples = Array(repeating: Ripple.none, count: Tuning.rippleCount)
+    private var slotWasAlive = Array(repeating: false, count: Tuning.rippleCount)
+    private var lastRippleMouse: CGPoint?
+    private var lastRippleTime: CGFloat = 0
+
+    func build(in scene: SKScene) {
+        let size = scene.size
+        pixelator.shouldEnableEffects = true
+        pixelator.shouldRasterize = false
+        pixelator.shader = SKShader(
+            source: Self.pixelShaderSource,
+            uniforms: [SKUniform(name: "u_pixel", float: Float(Tuning.pixel)), frameUniform]
+        )
+        scene.addChild(pixelator)
+
+        rippleUniforms = (0..<Tuning.rippleCount).map {
+            SKUniform(name: "u_r\($0)", vectorFloat4: vector_float4(0, 0, 0, 0))
+        }
+        let water = SKSpriteNode(color: backgroundColor, size: size)
+        water.anchorPoint = .zero
+        water.position = .zero
+        water.zPosition = Layer.water
+        water.shader = SKShader(
+            source: Self.waterShaderSource,
+            uniforms: [
+                SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
+                timeUniform,
+            ] + rippleUniforms
+        )
+        pixelator.addChild(water)
+        updateRenderFrame()
+    }
+
+    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+        // The water's frequencies are multiples of 2π/120, so wrapping keeps
+        // the shader's float precise for days.
+        timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: 120))
+
+        followMouse(mouse.map(Perspective.toPlane), dt: dt, time: time)
+        var isActive = false
+        for index in ripples.indices where ripples[index].strength > 0 {
+            ripples[index].age += dt
+            if ripples[index].isAlive {
+                isActive = true
+            } else {
+                ripples[index] = .none
+            }
+        }
+        writeRipples()
+        updateRenderFrame()
+        return isActive
+    }
+
+    /// Hands the pixel shader the frame it renders, when it changes.
+    private func updateRenderFrame() {
+        let frame = pixelator.calculateAccumulatedFrame()
+        guard frame != renderFrame, frame.width > 0, frame.height > 0 else { return }
+        renderFrame = frame
+        frameUniform.vectorFloat4Value = vector_float4(Float(frame.minX), Float(frame.minY),
+                                                       Float(frame.width), Float(frame.height))
+    }
+
+    // MARK: - Ripples
+
+    /// - Parameter mouse: the pointer on the water plane.
+    private func followMouse(_ mouse: CGPoint?, dt: CGFloat, time: CGFloat) {
+        guard let mouse else { lastRippleMouse = nil; return }
+        guard let anchor = lastRippleMouse else { lastRippleMouse = mouse; lastRippleTime = time; return }
+        let travelled = hypot(mouse.x - anchor.x, mouse.y - anchor.y)
+        guard travelled >= Tuning.mouseStep else { return }
+        let speed = travelled / max(time - lastRippleTime, dt, 1.0 / 60)
+        let strength = 0.45 + 0.55 * min(speed / Tuning.fullStrengthSpeed, 1)
+        if let slot = ripples.indices.first(where: { !ripples[$0].isAlive }) {
+            ripples[slot] = Ripple(center: mouse, age: 0, strength: strength)
+        }
+        lastRippleMouse = mouse
+        lastRippleTime = time
+    }
+
+    /// Hands the live ripples to the shader, clearing a dead slot once.
+    private func writeRipples() {
+        for index in ripples.indices {
+            let ripple = ripples[index]
+            let alive = ripple.strength > 0
+            guard alive || slotWasAlive[index] else { continue }
+            slotWasAlive[index] = alive
+            rippleUniforms[index].vectorFloat4Value = alive
+                ? vector_float4(Float(ripple.center.x), Float(ripple.center.y),
+                                Float(ripple.age), Float(ripple.amplitude))
+                : vector_float4(0, 0, 0, 0)
+        }
+    }
+
+    // MARK: - Shaders
+
+    /// Reads the layer's render back in blocks of u_pixel points, each taking
+    /// the colour at its centre. u_frame is the render's origin and size in
+    /// scene points, so the blocks line up with the screen.
+    private static let pixelShaderSource = """
+    void main() {
+        vec2 p = u_frame.xy + v_tex_coord * u_frame.zw;
+        vec2 center = (floor(p / u_pixel) + 0.5) * u_pixel;
+        gl_FragColor = texture2D(u_texture, (center - u_frame.xy) / u_frame.zw);
+    }
+    """
+
+    /// The pond's water in a few flat shades, worked out on the plane: darker
+    /// pools, pale glints of light, and rings where the mouse passed.
+    /// u_r0…u_r5: ripple centre (plane points), age (s), amplitude; 0 is an empty slot.
+    private static let waterShaderSource: String = {
+        let ripples = (0..<Tuning.rippleCount).map { "ring(u_r\($0), p)" }
+            .reduce("0.0") { "max(\($0), \($1))" }
+        return """
+        // Frequencies are multiples of W = 2π/120, so the pattern loops when u_t wraps.
+        #define W 0.0523599
+        #define SQUASH \(Double(Perspective.squash))
+
+        float swirl(vec2 q, float t) {
+            q += 0.7 * vec2(sin(q.y * 0.9 + t * 3.0 * W), sin(q.x * 0.8 - t * 2.0 * W));
+            q += 0.4 * vec2(sin(q.y * 1.7 - t * 4.0 * W), sin(q.x * 1.9 + t * 5.0 * W));
+            return sin(q.x * 1.1) * sin(q.y * 1.3) + 0.5 * sin((q.x + q.y) * 0.7 + t * 2.0 * W);
+        }
+
+        // One ripple: a crisp line at its front and a fainter one behind,
+        // weighted by its amplitude.
+        float ring(vec4 r, vec2 p) {
+            if (r.w <= 0.0) { return 0.0; }
+            float band = length(p - r.xy) - r.z * \(Double(Tuning.rippleSpeed));
+            float front = 1.0 - smoothstep(4.0, 7.0, abs(band));
+            float behind = 1.0 - smoothstep(3.0, 6.0, abs(band + 24.0));
+            return max(front, behind * 0.6) * r.w;
+        }
+
+        void main() {
+            vec2 p = v_tex_coord * u_size;
+            p.y /= SQUASH;
+            float wave = \(ripples);
+
+            vec2 q = p / 190.0;
+            float pools = swirl(q, u_t);
+            float glints = swirl(q * 2.6 + 7.0, u_t * 1.4);
+
+            vec3 deep = vec3(0.040, 0.125, 0.175);
+            vec3 water = vec3(0.055, 0.165, 0.215);
+            vec3 sheen = vec3(0.085, 0.235, 0.280);
+            vec3 glint = vec3(0.150, 0.330, 0.360);
+
+            // Glints gather in patches instead of covering the pond evenly.
+            float patches = step(0.15, swirl(q * 0.45 + 3.0, u_t * 0.6));
+            float inPool = step(0.55, pools);
+            vec3 color = mix(water, deep, inPool);
+            color = mix(color, sheen, step(abs(glints), 0.07) * patches * (1.0 - inPool));
+            color = mix(color, glint, step(0.08, wave));
+            gl_FragColor = vec4(color, 1.0);
+        }
+        """
+    }()
+}
