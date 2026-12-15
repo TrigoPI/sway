@@ -43,9 +43,14 @@ final class PondTheme: Theme {
         static let rippleCount = 6
         /// How fast a ring spreads, in plane points per second. Must match the shader.
         static let rippleSpeed: CGFloat = 120
-        /// How fast a ripple fades, per second, and the amplitude under which it is dropped.
+        /// How fast a ripple fades, per second.
         static let rippleDecay: CGFloat = 1.1
-        static let rippleFloor: CGFloat = 0.04
+        /// Amplitude at and above which a ring is drawn in the full glint colour;
+        /// under it the ring fades to the water in `rippleShades` steps.
+        static let rippleFull: CGFloat = 0.45
+        static let rippleShades: CGFloat = 4
+        /// Amplitude under which a ripple no longer shows, and is dropped.
+        static var rippleFloor: CGFloat { rippleFull / rippleShades }
         /// Distance the mouse travels on the water between two ripples, in plane points.
         static let mouseStep: CGFloat = 90
         /// Mouse speed, in plane points per second, that gives a full-strength ripple.
@@ -299,7 +304,10 @@ final class PondTheme: Theme {
             // The stems, a little lost in the water's colour, and bent by the ripples.
             vec4 bed = texture2D(u_texture, v_tex_coord + vec2(0.0, wave * 3.0) / u_size);
             color = mix(color, bed.rgb / max(bed.a, 0.001) * 0.6 + color * 0.4, step(0.5, bed.a));
-            color = mix(color, glint, step(0.08, wave));
+            // A fading ring steps from the glint colour back to the water's.
+            #define SHADES \(Double(Tuning.rippleShades))
+            float shade = floor(clamp(wave / \(Double(Tuning.rippleFull)), 0.0, 1.0) * SHADES) / SHADES;
+            color = mix(color, glint, shade);
             gl_FragColor = vec4(color, 1.0);
         }
         """
