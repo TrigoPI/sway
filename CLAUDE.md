@@ -7,73 +7,114 @@ macOS 14+, universal (arm64 + x86_64).
 ## Layout
 
 - `Sources/Sway/` — the whole app, Swift + AppKit + SpriteKit, no dependencies.
-  - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
-    (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
-    the theme change.
-  - `DesktopWindow.swift` — borderless window at desktop level, above the
-    system wallpaper and below Finder's icons; ignores the mouse so clicks
-    reach Finder; stops rendering when occluded.
-  - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
-    for icon positions. Needs the Automation permission for Finder.
-  - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
-    loop, mouse, icon areas, adaptive frame rate.
-  - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
-    in `UserDefaults`) and the shared `repulsion` helper.
-  - `DotsTheme.swift` — the dot field.
-  - `MonsteraTheme.swift` + `MonsteraLeaf.swift` — leaves from the edges, each
-    a damped pendulum around its stem; leaves are drawn procedurally from a
-    seed. A leaf that cannot bend off an icon fades instead.
-  - `WaterTheme.swift` — one full-screen sprite with a fragment shader
-    (caustics + up to 10 ripples passed as uniforms); the CPU only ages the
-    ripples. SpriteKit shaders compile at runtime and only log on failure:
-    no global `const`, use `#define`, and no early `return` in `main`.
-  - `Island.swift` — the Water theme's sand islands under the icons: the
-    shore's signed distance is drawn into a texture only when icons move,
-    and a shader turns it into sand, shallows and foam.
-  - `SeaFloor.swift` — the Water theme's floor details (pebbles, shells,
-    starfish, coral), drawn once into the water sprite's texture, transparent
-    elsewhere; the shader lays them over the lagoon's colour.
-  - `Palm.swift` — palm trees on the islands, placed from a seed taken from
-    the icons' positions, crowns kept clear of every icon area; the sway
-    never asks for the full frame rate.
-  - `Seaweed.swift` + `Fish.swift` — the Water theme's seaweed (fronds
-    swaying in a swell on a fixed curve, a spring for the mouse) and fish
-    (slow wandering, fleeing only a moving mouse, so neither keeps the full
-    frame rate on its own). `FishSchool` takes its look (count, size,
-    textures, shadow) from a `FishSchool.Look`; the swimming is shared.
-  - `PondTheme.swift` — a pixel-art koi pond in three-quarter view. The
-    water plane is squashed vertically (`Perspective`); upright things are
-    drawn in screen space, lower on screen in front. Everything sits in one
-    `SKEffectNode` whose content is shrunk by the art pixel's size, so the
-    effect renders at about one texel per art pixel and a shader draws each
-    texel as a block. A clear sprite past the screen's edges keeps the
-    effect's frame still: when that frame changes, SpriteKit makes its
-    render again, which cost several points of CPU. Pond textures are drawn
-    without antialiasing and with `.nearest` filtering.
-  - `PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
-    pond's stems under the water (drawn once into the water's texture), its
-    koi (a `FishSchool.Look`), its floating pads and leaves (springs to
-    resting places kept clear of the icons), and its reeds (a fixed breeze,
-    a spring for the mouse, a clump under an icon fades out).
-  - `IconTufts.swift` — the pond's grass tufts and floating leaves around
-    each icon, placed from a seed taken from the icon's frame and laid out
-    again only when icons move; each tuft is one sprite turning about its
-    foot (a fixed breeze, a spring for the mouse), its textures packed in
-    one atlas so they draw in one pass.
-  - `SpaceTheme.swift` + `SpaceSky.swift` — deep space in pixel art. The sky
-    and the galaxy (face-on) are drawn once at one texel per art pixel in an
-    exact palette (`PixelCanvas`); one full-screen shader tilts, turns and
-    gently warps the galaxy (on loops of `u_t`, so it costs no CPU), twinkles the stars and bends the sky around a moving mouse (a
-    lens). The sky stays on the 4-point grid; the galaxy is sampled at each
-    screen point so its blocks turn smoothly instead of flickering from cell
-    to cell. The CPU only passes an angle and the lens.
-  - `SpaceArt.swift`, `Sparkles.swift`, `Moons.swift` — the Space theme's
-    sprites, drawn once and packed in one atlas: cross-shaped sparkles that
-    flare by swapping textures, shooting stars on the grid's diagonal, and a
-    moon orbiting each icon (seeded by its frame), gliding off the grid so it
-    moves smoothly.
+  - `App/` — the app around the wallpaper.
+    - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
+      (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
+      the theme change.
+    - `DesktopWindow.swift` — borderless window at desktop level, above the
+      system wallpaper and below Finder's icons; ignores the mouse so clicks
+      reach Finder; stops rendering when occluded.
+    - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
+      for icon positions. Needs the Automation permission for Finder.
+  - `Engine/` — what every theme runs in.
+    - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
+      loop, mouse, icon areas, adaptive frame rate.
+    - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
+      in `UserDefaults`) and the shared `repulsion` helper.
+  - `Shared/` — pieces more than one theme uses.
+    - `Fish.swift` — fish (slow wandering, fleeing only a moving mouse, so
+      they never keep the full frame rate on their own). `FishSchool` takes
+      its look (count, size, textures, shadow) from a `FishSchool.Look`; the
+      swimming is shared by the Water and Pond themes.
+    - `Random.swift` — `SeededRandom` (SplitMix64), so a seed always draws the
+      same picture; seeding from an icon's frame keeps an icon's look while it
+      stays put.
+    - `Bitmap.swift` — the sRGB bitmap every texture is drawn into, the
+      texture made from it, and `atlas` (images packed so they draw in one
+      pass); pixel art passes `antialiased: false` and `.nearest`.
+    - `PixelArt.swift` — `Pixel`, `PixelCanvas` (a bitmap set one pixel at a
+      time, in an exact palette), `ValueNoise` (soft cloud shapes from a seed),
+      `bayer` (ordered dither) and `smoothstep`.
+    - `SwayingBlade.swift` — the sway the pond's reeds and tufts and the
+      forest's plants share: one sprite turning about its foot, a fixed
+      breeze and a spring for the mouse that stops integrating at rest, tuned
+      per kind by a `SwayingBlade.Tuning`; `sway` gives the angle alone, for a
+      blade drawn another way.
+    - `MouseStir.swift` — how much a moving mouse stirs a theme: rises with
+      its speed, fades once it slows (Space's lens, Forest's parting leaves).
+  - `Themes/<Name>/` — one folder per theme.
+    - `Dots/DotsTheme.swift` — the dot field.
+    - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
+      a damped pendulum around its stem; leaves are drawn procedurally from a
+      seed. A leaf that cannot bend off an icon fades instead.
+    - `Water/WaterTheme.swift` — one full-screen sprite with a fragment shader
+      (caustics + up to 10 ripples passed as uniforms); the CPU only ages the
+      ripples. SpriteKit shaders compile at runtime and only log on failure:
+      no global `const`, use `#define`, and no early `return` in `main`.
+    - `Water/Island.swift` — the Water theme's sand islands under the icons: the
+      shore's signed distance is drawn into a texture only when icons move,
+      and a shader turns it into sand, shallows and foam.
+    - `Water/SeaFloor.swift` — the Water theme's floor details (pebbles, shells,
+      starfish, coral), drawn once into the water sprite's texture, transparent
+      elsewhere; the shader lays them over the lagoon's colour.
+    - `Water/Palm.swift` — palm trees on the islands, placed from a seed taken from
+      the icons' positions, crowns kept clear of every icon area; the sway
+      never asks for the full frame rate.
+    - `Water/Seaweed.swift` — the Water theme's seaweed: fronds swaying in a swell
+      on a fixed curve, a spring for the mouse.
+    - `Pond/PondTheme.swift` — a pixel-art koi pond in three-quarter view. The
+      water plane is squashed vertically (`Perspective`); upright things are
+      drawn in screen space, lower on screen in front. Everything sits in one
+      `SKEffectNode` whose content is shrunk by the art pixel's size, so the
+      effect renders at about one texel per art pixel and a shader draws each
+      texel as a block. A clear sprite past the screen's edges keeps the
+      effect's frame still: when that frame changes, SpriteKit makes its
+      render again, which cost several points of CPU. Pond textures are drawn
+      without antialiasing and with `.nearest` filtering.
+    - `Pond/PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
+      pond's stems under the water (drawn once into the water's texture), its
+      koi (a `FishSchool.Look`), its floating pads and leaves (springs to
+      resting places kept clear of the icons), and its reeds (a clump under an
+      icon fades out).
+    - `Pond/IconTufts.swift` — the pond's grass tufts and floating leaves around
+      each icon, placed from a seed taken from the icon's frame and laid out
+      again only when icons move; each tuft is a `SwayingBlade`, its textures
+      packed in one atlas so they draw in one pass.
+    - `Space/SpaceTheme.swift` + `SpaceSky.swift` — deep space in pixel art. The sky
+      and the galaxy (face-on) are drawn once at one texel per art pixel in an
+      exact palette (`PixelCanvas`, in `Shared/`); one full-screen shader tilts, turns and
+      gently warps the galaxy (on loops of `u_t`, so it costs no CPU),
+      twinkles the stars and bends the sky around a moving mouse (a
+      lens). The sky stays on the 4-point grid; the galaxy is sampled at each
+      screen point so its blocks turn smoothly instead of flickering from cell
+      to cell. The CPU only passes an angle and the lens.
+    - `Space/SpaceArt.swift`, `Sparkles.swift`, `Moons.swift` — the Space theme's
+      sprites, drawn once and packed in one atlas: cross-shaped sparkles that
+      flare by swapping textures, shooting stars on the grid's diagonal, and a
+      moon orbiting each icon (seeded by its frame), gliding off the grid so it
+      moves smoothly.
+    - `Forest/ForestTheme.swift` + `ForestBackdrop.swift` — an enchanted forest
+      at night in pixel art. The backdrop is drawn once at one texel per art
+      pixel in two layers: what stands still (depths, trunks, ground, path,
+      rocks, glowing specks) is the sprite's texture, the foliage a second
+      texture. One shader shifts the foliage by whole art pixels to sway it
+      (on loops of `u_t`) and part it around a moving mouse, and twinkles
+      what glows: glowing things are the only texels above
+      `ForestBackdrop.Tuning.glowLuminance`, so keep other colours under it.
+    - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconButterflies.swift` — the
+      Forest theme's sprites, drawn once and packed in one atlas: fireflies
+      and glowing moths that drift, keep clear of the icons and scatter from
+      a moving mouse, and glowing butterflies looping around each icon
+      (seeded by its frame), flapping by swapping textures.
+    - `Forest/GlowingPlants.swift` — glowing plants on the lawn in the middle
+      (between the bushes and the ferns, off `ForestBackdrop.path`), each a
+      `SwayingBlade` that bends by swapping frames drawn with the stem bent
+      (one per art pixel the tip leans), so it stays on the grid; a brushed
+      plant flares its light and shakes off motes of dust. A plant an icon
+      area overlaps fades out.
 
-To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
+To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
+in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
 and report activity honestly so the frame rate can drop.
 - `Resources/Info.plist` — bundle metadata and the **version**.

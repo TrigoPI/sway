@@ -47,29 +47,13 @@ enum Koi {
         Variety(base: Palette.white, patch: Palette.red, patches: 3...4, spot: nil, head: nil),
     ]
 
-    /// Hard edges, so the pixelation picks only the palette's colours.
-    private static func context(width: Int, height: Int) -> CGContext {
-        let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// The body from above, nose along +x, back end at the left edge, with
     /// its pectoral fins.
     static func bodyTexture(_ variety: Variety, random: inout SeededRandom) -> SKTexture {
         let width = 240
         let height = Int(CGFloat(width) * FishSchool.bodyAspect)
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let w = CGFloat(width), h = CGFloat(height), mid = h / 2
 
         // Pectoral fins, broad and pale, just behind the head.
@@ -133,7 +117,7 @@ enum Koi {
             context.fillEllipse(in: CGRect(x: w * 0.88, y: mid + side * h * 0.17 - h * 0.05,
                                            width: h * 0.1, height: h * 0.1))
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A broad, flowing tail, root at the right edge: pale, tinted by the body
@@ -141,7 +125,8 @@ enum Koi {
     static func tailTexture(_ variety: Variety) -> SKTexture {
         let width = 90
         let height = Int(CGFloat(width) * FishSchool.tailSpan / FishSchool.tailLength)
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let w = CGFloat(width), h = CGFloat(height), mid = h / 2
 
         let fin = CGMutablePath()
@@ -157,6 +142,6 @@ enum Koi {
 
         context.setFillColor(variety.base.cgColor)
         context.fillEllipse(in: CGRect(x: w * 0.7, y: mid - h * 0.1, width: w * 0.5, height: h * 0.2))
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

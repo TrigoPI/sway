@@ -20,17 +20,10 @@ final class ReedBed {
         static let bladesPerPoint: CGFloat = 0.22
         static let bladeHeight: ClosedRange<CGFloat> = 90...190
         static let flowerShare = 0.3
-        /// Breeze: amplitude in radians, and its two periods in seconds.
-        static let breeze: CGFloat = 0.06
-        static let breezePeriods: (CGFloat, CGFloat) = (7, 3.1)
-        static let stiffness: CGFloat = 14
-        static let damping: CGFloat = 3.5
-        /// The mouse's reach around a blade's middle, and its strength.
-        static let mouseRadius: CGFloat = 110
-        static let mouseStrength: CGFloat = 26
-        static let maximumBend: CGFloat = 0.7
-        /// Bend speed, in radians per second, above which a blade asks for the full rate.
-        static let moving: CGFloat = 0.08
+        static let sway = SwayingBlade.Tuning(
+            breeze: 0.06, breezePeriods: (7, 3.1), stiffness: 14, damping: 3.5,
+            maximumBend: 0.7, moving: 0.08, mouseRadius: 110, mouseStrength: 26
+        )
         /// How fast a clump fades in or out, per second.
         static let fadeRate: CGFloat = 2
     }
@@ -50,22 +43,10 @@ final class ReedBed {
         static let shadow = NSColor(calibratedRed: 0.02, green: 0.08, blue: 0.11, alpha: 0.55)
     }
 
-    private struct Blade {
-        let node: SKSpriteNode
-        let base: CGPoint
-        let height: CGFloat
-        let lean: CGFloat
-        let phase: CGFloat
-        var bend: CGFloat = 0
-        var speed: CGFloat = 0
-        /// The angle last written to the node.
-        var drawn: CGFloat
-    }
-
     private struct Clump {
         let node: SKNode
         let bounds: CGRect
-        var blades: [Blade]
+        var blades: [SwayingBlade]
         var alpha: CGFloat = 1
         var hidden = false
     }
@@ -87,7 +68,7 @@ final class ReedBed {
             shadow.zPosition = zPosition
             node.addChild(shadow)
 
-            var blades: [Blade] = []
+            var blades: [SwayingBlade] = []
             let count = Int(spec.width * Tuning.bladesPerPoint)
             for _ in 0..<count {
                 // A foot inside the footprint, denser towards the middle.
@@ -110,8 +91,8 @@ final class ReedBed {
                 let lean = (base.x - center.x) / footprint.width * -0.5 + .random(in: -0.08...0.08, using: &random)
                 sprite.zRotation = lean
                 node.addChild(sprite)
-                blades.append(Blade(node: sprite, base: base, height: height, lean: lean,
-                                    phase: .random(in: 0...1.5, using: &random), drawn: lean))
+                blades.append(SwayingBlade(node: sprite, base: base, height: height, lean: lean,
+                                           phase: .random(in: 0...1.5, using: &random)))
             }
             let reach = Tuning.bladeHeight.upperBound
             let bounds = CGRect(x: center.x - footprint.width / 2 - reach * 0.3, y: center.y - footprint.height,
@@ -142,31 +123,9 @@ final class ReedBed {
             }
             guard clumps[c].alpha > 0 else { continue }
             for b in clumps[c].blades.indices {
-                var blade = clumps[c].blades[b]
-                var push: CGFloat = 0
-                if let mouse {
-                    let angle = blade.lean + blade.bend
-                    let middle = CGPoint(x: blade.base.x - sin(angle) * blade.height / 2,
-                                         y: blade.base.y + cos(angle) * blade.height / 2)
-                    // Only the sideways push bends a blade; a push to the right tilts it clockwise.
-                    push = -repulsion(from: mouse, at: middle, radius: Tuning.mouseRadius,
-                                      strength: Tuning.mouseStrength).dx
+                if clumps[c].blades[b].update(dt: dt, time: time, mouse: mouse, tuning: Tuning.sway) {
+                    isActive = true
                 }
-                let accel = -Tuning.stiffness * blade.bend - Tuning.damping * blade.speed + push
-                blade.speed += accel * dt
-                blade.bend = max(-Tuning.maximumBend, min(Tuning.maximumBend, blade.bend + blade.speed * dt))
-                if abs(blade.speed) > Tuning.moving { isActive = true }
-
-                let (slow, quick) = Tuning.breezePeriods
-                let breeze = Tuning.breeze * (sin(2 * .pi * time / slow + blade.base.x * 0.01 + blade.phase)
-                                              + 0.4 * sin(2 * .pi * time / quick + blade.phase * 2))
-                let angle = blade.lean + blade.bend + breeze
-                // Skip a write the tip would not show.
-                if abs(angle - blade.drawn) * blade.height >= 0.5 {
-                    blade.node.zRotation = angle
-                    blade.drawn = angle
-                }
-                clumps[c].blades[b] = blade
             }
         }
         return isActive
@@ -174,28 +133,11 @@ final class ReedBed {
 
     // MARK: - Drawing
 
-    private static func context(width: CGFloat, height: CGFloat) -> CGContext {
-        let context = CGContext(
-            data: nil, width: Int(width.rounded(.up)), height: Int(height.rounded(.up)),
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// A tapering blade, its foot at the bottom middle, curving a little to one side.
     private static func bladeTexture(height: CGFloat, color: NSColor, curve: CGFloat) -> SKTexture {
         let width: CGFloat = 30
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let foot: CGFloat = 6
         let mid = width / 2
         let tip = CGPoint(x: mid + curve * width * 1.6, y: height)
@@ -208,13 +150,14 @@ final class ReedBed {
         context.addPath(path)
         context.setFillColor(color.cgColor)
         context.fillPath()
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A thin stalk carrying a few blue flowers near its top.
     private static func flowerTexture(height: CGFloat, random: inout SeededRandom) -> SKTexture {
         let width: CGFloat = 30
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let mid = width / 2
         context.setFillColor(Palette.stalk.cgColor)
         context.fill(CGRect(x: mid - 2.5, y: 0, width: 5, height: height * 0.85))
@@ -224,6 +167,6 @@ final class ReedBed {
             context.setFillColor(Palette.flowers.randomElement(using: &random)!.cgColor)
             context.fillEllipse(in: CGRect(x: x - 6, y: min(y, height - 13), width: 12, height: 13))
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

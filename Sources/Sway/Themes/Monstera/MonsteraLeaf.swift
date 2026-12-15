@@ -21,11 +21,7 @@ enum MonsteraLeaf {
     static func image(seed: UInt64, height: Int) -> CGImage {
         var random = SeededRandom(seed: seed)
         let width = Int(CGFloat(height) * aspectRatio)
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { fatalError("Could not create a bitmap context for a leaf") }
+        let context = Bitmap.context(width: width, height: height)
 
         // Leaf coordinates: origin where the midrib meets the stem, blade along +y.
         let length = CGFloat(height) * bladeFraction
@@ -226,22 +222,5 @@ enum MonsteraLeaf {
         context.addPath(path)
         context.strokePath()
         context.restoreGState()
-    }
-}
-
-/// A small deterministic generator (SplitMix64), so a seed always gives the same leaf.
-struct SeededRandom: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
     }
 }

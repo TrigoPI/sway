@@ -42,11 +42,7 @@ enum SeaFloor {
     static func texture(size: CGSize) -> SKTexture {
         let width = max(Int(size.width.rounded(.up)), 1)
         let height = max(Int(size.height.rounded(.up)), 1)
-        let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
+        let context = Bitmap.context(width: width, height: height)
         var random = SeededRandom(seed: Tuning.seed)
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let area = Double(width * height) / 1_000_000
@@ -65,9 +61,7 @@ enum SeaFloor {
         for _ in 0..<count(Tuning.corals) { drawCoral(at: spot(), random: &random, in: context) }
         for _ in 0..<count(Tuning.starfish) { drawStarfish(at: spot(), random: &random, in: context) }
 
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .linear
-        return texture
+        return Bitmap.texture(context, filtering: .linear)
     }
 
     // MARK: - Pieces

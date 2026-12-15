@@ -20,17 +20,10 @@ final class IconTufts {
         static let leafVariants = 6
         static let leafLength: ClosedRange<CGFloat> = 28...40
         static let leavesPerIcon = 1...3
-        /// Breeze: amplitude in radians, and its two periods in seconds.
-        static let breeze: CGFloat = 0.09
-        static let breezePeriods: (CGFloat, CGFloat) = (6.3, 2.7)
-        static let stiffness: CGFloat = 16
-        static let damping: CGFloat = 4
-        /// The mouse's reach around a tuft's middle, and its strength.
-        static let mouseRadius: CGFloat = 70
-        static let mouseStrength: CGFloat = 30
-        static let maximumBend: CGFloat = 0.6
-        /// Bend speed, in radians per second, above which a tuft asks for the full rate.
-        static let moving: CGFloat = 0.08
+        static let sway = SwayingBlade.Tuning(
+            breeze: 0.09, breezePeriods: (6.3, 2.7), stiffness: 16, damping: 4,
+            maximumBend: 0.6, moving: 0.08, mouseRadius: 70, mouseStrength: 30
+        )
     }
 
     private enum Palette {
@@ -51,23 +44,11 @@ final class IconTufts {
         static let shadow = NSColor(calibratedRed: 0.02, green: 0.08, blue: 0.11, alpha: 0.5)
     }
 
-    private struct Tuft {
-        let node: SKSpriteNode
-        let base: CGPoint
-        let height: CGFloat
-        let lean: CGFloat
-        let phase: CGFloat
-        var bend: CGFloat = 0
-        var speed: CGFloat = 0
-        /// The angle last written to the node.
-        var drawn: CGFloat
-    }
-
     private let layer = SKNode()
     private var tuftTextures: [(texture: SKTexture, height: CGFloat)] = []
     private var leafTextures: [SKTexture] = []
     private var shadowTexture: SKTexture?
-    private var tufts: [Tuft] = []
+    private var tufts: [SwayingBlade] = []
     private var size: CGSize = .zero
     private var tuftZ: CGFloat = 0
     private var leafZ: CGFloat = 0
@@ -97,23 +78,14 @@ final class IconTufts {
     /// Moves every texture into one atlas, so SpriteKit draws all the tufts
     /// and leaves in one pass instead of one per texture.
     private func packIntoAtlas() {
-        var images: [String: Any] = [:]
-        func add(_ name: String, _ texture: SKTexture) {
-            let image = texture.cgImage()
-            images[name] = NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
-        }
-        for (index, variant) in tuftTextures.enumerated() { add("tuft\(index)", variant.texture) }
-        for (index, texture) in leafTextures.enumerated() { add("leaf\(index)", texture) }
-        if let shadowTexture { add("shadow", shadowTexture) }
-        let atlas = SKTextureAtlas(dictionary: images)
-        func packed(_ name: String) -> SKTexture {
-            let texture = atlas.textureNamed(name)
-            texture.filteringMode = .nearest
-            return texture
-        }
-        tuftTextures = tuftTextures.indices.map { (packed("tuft\($0)"), tuftTextures[$0].height) }
-        leafTextures = leafTextures.indices.map { packed("leaf\($0)") }
-        if shadowTexture != nil { shadowTexture = packed("shadow") }
+        var images: [String: CGImage] = [:]
+        for (index, variant) in tuftTextures.enumerated() { images["tuft\(index)"] = variant.texture.cgImage() }
+        for (index, texture) in leafTextures.enumerated() { images["leaf\(index)"] = texture.cgImage() }
+        if let shadowTexture { images["shadow"] = shadowTexture.cgImage() }
+        let packed = Bitmap.atlas(images, filtering: .nearest)
+        tuftTextures = tuftTextures.indices.map { (packed["tuft\($0)"]!, tuftTextures[$0].height) }
+        leafTextures = leafTextures.indices.map { packed["leaf\($0)"]! }
+        if shadowTexture != nil { shadowTexture = packed["shadow"] }
     }
 
     /// Lays the tufts and leaves out again around the icons.
@@ -123,9 +95,7 @@ final class IconTufts {
         tufts.removeAll()
         guard !tuftTextures.isEmpty else { return }
         for rect in obstacles {
-            var random = SeededRandom(seed: Tuning.seed
-                ^ UInt64(bitPattern: Int64(rect.minX.rounded())) &* 0x9E37_79B9
-                ^ UInt64(bitPattern: Int64(rect.minY.rounded())) &* 0x85EB_CA6B)
+            var random = SeededRandom(seed: Tuning.seed, frame: rect)
             // Feet outside the icon: its lower corners, its sides, under its middle.
             var spots = [
                 CGPoint(x: rect.minX - 2, y: rect.minY + 4),
@@ -176,74 +146,27 @@ final class IconTufts {
         sprite.zPosition = tuftZ + 0.1 + depth
         sprite.zRotation = lean
         layer.addChild(sprite)
-        tufts.append(Tuft(node: sprite, base: base, height: height, lean: lean, phase: phase, drawn: lean))
+        tufts.append(SwayingBlade(node: sprite, base: base, height: height, lean: lean, phase: phase))
     }
 
     /// - Parameter mouse: the pointer in screen points.
     /// - Returns: whether a tuft moves fast enough to need the full frame rate.
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?) -> Bool {
         var isActive = false
-        let (slow, quick) = Tuning.breezePeriods
         for index in tufts.indices {
-            var tuft = tufts[index]
-            var push: CGFloat = 0
-            if let mouse {
-                let angle = tuft.lean + tuft.bend
-                let middle = CGPoint(x: tuft.base.x - sin(angle) * tuft.height / 2,
-                                     y: tuft.base.y + cos(angle) * tuft.height / 2)
-                // Only the sideways push bends a tuft; a push to the right tilts it clockwise.
-                push = -repulsion(from: mouse, at: middle, radius: Tuning.mouseRadius,
-                                  strength: Tuning.mouseStrength).dx
-            }
-            if push != 0 || tuft.bend != 0 || tuft.speed != 0 {
-                let accel = -Tuning.stiffness * tuft.bend - Tuning.damping * tuft.speed + push
-                tuft.speed += accel * dt
-                tuft.bend = max(-Tuning.maximumBend, min(Tuning.maximumBend, tuft.bend + tuft.speed * dt))
-                if abs(tuft.speed) > Tuning.moving {
-                    isActive = true
-                } else if push == 0, abs(tuft.bend) < 0.002 {
-                    tuft.bend = 0
-                    tuft.speed = 0
-                }
-            }
-            let breeze = Tuning.breeze * (sin(2 * .pi * time / slow + tuft.base.x * 0.01 + tuft.phase)
-                                          + 0.4 * sin(2 * .pi * time / quick + tuft.phase * 2))
-            let angle = tuft.lean + tuft.bend + breeze
-            // Skip a write the tip would not show.
-            if abs(angle - tuft.drawn) * tuft.height >= 0.5 {
-                tuft.node.zRotation = angle
-                tuft.drawn = angle
-            }
-            tufts[index] = tuft
+            if tufts[index].update(dt: dt, time: time, mouse: mouse, tuning: Tuning.sway) { isActive = true }
         }
         return isActive
     }
 
     // MARK: - Drawing
 
-    private static func context(width: CGFloat, height: CGFloat) -> CGContext {
-        let context = CGContext(
-            data: nil, width: Int(width.rounded(.up)), height: Int(height.rounded(.up)),
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// A fan of blades from one foot at the bottom middle, sometimes with a
     /// broad leaf on a stalk among them.
     private static func tuftTexture(height: CGFloat, random: inout SeededRandom) -> SKTexture {
         let width = height * 1.2
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let mid = width / 2
         let blades = Int.random(in: 4...7, using: &random)
         let hasLeaf = Bool.random(using: &random)
@@ -303,7 +226,7 @@ final class IconTufts {
             context.setFillColor(Palette.leafVein.cgColor)
             context.fillPath()
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A pointed leaf lying on the water, drawn already squashed by the
@@ -311,7 +234,8 @@ final class IconTufts {
     private static func leafTexture(length: CGFloat, angle: CGFloat,
                                     colors: (fill: NSColor, vein: NSColor)) -> SKTexture {
         let side = length + 4
-        let context = context(width: side, height: side)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: side, height: side, antialiased: false)
         context.translateBy(x: side / 2, y: side / 2)
         context.scaleBy(x: 1, y: PondTheme.Perspective.squash)
         context.rotate(by: angle)
@@ -325,16 +249,17 @@ final class IconTufts {
         context.fillPath()
         context.setFillColor(colors.vein.cgColor)
         context.fill(CGRect(x: -half * 0.8, y: -1, width: half * 1.6, height: 2.5))
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// The dark patch on the water at a tuft's foot.
     private static func shadowTexture() -> SKTexture {
         let width: CGFloat = 40
         let height = width * 0.4
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         context.setFillColor(Palette.shadow.cgColor)
         context.fillEllipse(in: CGRect(x: 0, y: 0, width: width, height: height))
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

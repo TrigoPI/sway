@@ -279,19 +279,11 @@ final class FishSchool {
         ]
     }
 
-    private static func context(width: Int, height: Int) -> CGContext {
-        CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-    }
-
     /// The body from above, nose along +x, back end at the left edge.
     private static func bodyTexture(accent: NSColor) -> SKTexture {
         let width = 240
         let height = Int(CGFloat(width) * bodyAspect)
-        let context = context(width: width, height: height)
+        let context = Bitmap.context(width: width, height: height)
         let w = CGFloat(width), h = CGFloat(height), mid = h / 2
 
         // Pectoral fins, under the body.
@@ -349,14 +341,14 @@ final class FishSchool {
             context.fillEllipse(in: CGRect(x: w * 0.82, y: mid + side * h * 0.24 - h * 0.05,
                                            width: h * 0.1, height: h * 0.1))
         }
-        return SKTexture(cgImage: context.makeImage()!)
+        return Bitmap.texture(context, filtering: .linear)
     }
 
     /// A forked tail, root at the right edge.
     private static func tailTexture(accent: NSColor) -> SKTexture {
         let width = 90
         let height = Int(CGFloat(width) * tailSpan / tailLength)
-        let context = context(width: width, height: height)
+        let context = Bitmap.context(width: width, height: height)
         let w = CGFloat(width), h = CGFloat(height), mid = h / 2
 
         let fin = CGMutablePath()
@@ -377,6 +369,6 @@ final class FishSchool {
                                   locations: [0, 1])!
         context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: w, y: 0), options: [])
         context.restoreGState()
-        return SKTexture(cgImage: context.makeImage()!)
+        return Bitmap.texture(context, filtering: .linear)
     }
 }
