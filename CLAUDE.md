@@ -39,7 +39,22 @@ macOS 14+, universal (arm64 + x86_64).
   - `Seaweed.swift` + `Fish.swift` — the Water theme's seaweed (fronds
     swaying in a swell on a fixed curve, a spring for the mouse) and fish
     (slow wandering, fleeing only a moving mouse, so neither keeps the full
-    frame rate on its own).
+    frame rate on its own). `FishSchool` takes its look (count, size,
+    textures, shadow) from a `FishSchool.Look`; the swimming is shared.
+  - `PondTheme.swift` — a pixel-art koi pond in three-quarter view. The
+    water plane is squashed vertically (`Perspective`); upright things are
+    drawn in screen space, lower on screen in front. Everything sits in one
+    `SKEffectNode` whose content is shrunk by the art pixel's size, so the
+    effect renders at about one texel per art pixel and a shader draws each
+    texel as a block. A clear sprite past the screen's edges keeps the
+    effect's frame still: when that frame changes, SpriteKit makes its
+    render again, which cost several points of CPU. Pond textures are drawn
+    without antialiasing and with `.nearest` filtering.
+  - `PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
+    pond's stems under the water (drawn once into the water's texture), its
+    koi (a `FishSchool.Look`), its floating pads and leaves (springs to
+    resting places kept clear of the icons), and its reeds (a fixed breeze,
+    a spring for the mouse, a clump under an icon fades out).
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
