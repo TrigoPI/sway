@@ -38,11 +38,8 @@ final class SpaceTheme: Theme {
         static let coreClearance: CGFloat = 140
         /// Reach of the lens around the mouse, in points.
         static let lensRadius: CGFloat = 150
-        /// Mouse speed, in points per second, that bends the sky the most.
-        static let lensFullSpeed: CGFloat = 900
-        /// How fast the lens grows towards the mouse's speed, and fades once it slows, per second.
-        static let lensRise: CGFloat = 8
-        static let lensFade: CGFloat = 0.9
+        /// How the lens follows the mouse's speed.
+        static let lens = MouseStir.Tuning(fullSpeed: 900, rise: 8, fade: 0.9)
     }
 
     private var size: CGSize = .zero
@@ -54,9 +51,7 @@ final class SpaceTheme: Theme {
     private var obstacles: [CGRect] = []
     /// The lens: its centre (points), strength (0...1) and reach (points).
     private let lensUniform = SKUniform(name: "u_lens", vectorFloat4: vector_float4(0, 0, 0, 1))
-    private var lensCenter: CGPoint = .zero
-    private var lensStrength: CGFloat = 0
-    private var lastMouse: CGPoint?
+    private var lens = MouseStir(Tuning.lens)
     private let sparkles = StarSparkles()
     private let moons = IconMoons()
     private let shootingStars = ShootingStars()
@@ -157,25 +152,11 @@ final class SpaceTheme: Theme {
     /// it moves fast, fading out once it stops.
     /// - Returns: whether the lens still shows, so it fades at the full frame rate.
     private func bendSky(mouse: CGPoint?, dt: CGFloat) -> Bool {
-        var target: CGFloat = 0
-        if let mouse {
-            if let lastMouse {
-                let speed = hypot(mouse.x - lastMouse.x, mouse.y - lastMouse.y) / dt
-                target = min(speed / Tuning.lensFullSpeed, 1)
-            }
-            lensCenter = mouse
+        if lens.update(mouse: mouse, dt: dt) {
+            lensUniform.vectorFloat4Value = vector_float4(Float(lens.center.x), Float(lens.center.y),
+                                                          Float(lens.strength), Float(Tuning.lensRadius))
         }
-        lastMouse = mouse
-        let strength = target > lensStrength
-            ? lensStrength + (target - lensStrength) * min(dt * Tuning.lensRise, 1)
-            : max(target, lensStrength - dt * Tuning.lensFade)
-        let changed = strength != lensStrength || (strength > 0 && mouse != nil)
-        lensStrength = strength < 0.005 ? 0 : strength
-        if changed {
-            lensUniform.vectorFloat4Value = vector_float4(Float(lensCenter.x), Float(lensCenter.y),
-                                                          Float(lensStrength), Float(Tuning.lensRadius))
-        }
-        return lensStrength > 0
+        return lens.strength > 0
     }
 
     // MARK: - Shader
