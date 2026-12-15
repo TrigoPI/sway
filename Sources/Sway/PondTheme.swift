@@ -44,6 +44,11 @@ final class PondTheme: Theme {
         static let mouseStep: CGFloat = 90
         /// Mouse speed, in plane points per second, that gives a full-strength ripple.
         static let fullStrengthSpeed: CGFloat = 1400
+        /// Where lily pads gather, in unit screen coordinates; stems grow from under them.
+        static let clusters = [
+            CGPoint(x: 0.10, y: 0.80), CGPoint(x: 0.62, y: 0.93), CGPoint(x: 0.82, y: 0.30),
+            CGPoint(x: 0.38, y: 0.42), CGPoint(x: 0.05, y: 0.12),
+        ]
     }
 
     private struct Ripple {
@@ -87,7 +92,8 @@ final class PondTheme: Theme {
         rippleUniforms = (0..<Tuning.rippleCount).map {
             SKUniform(name: "u_r\($0)", vectorFloat4: vector_float4(0, 0, 0, 0))
         }
-        let water = SKSpriteNode(color: backgroundColor, size: size)
+        let water = SKSpriteNode(texture: PondFloor.texture(size: size, clusters: Tuning.clusters))
+        water.size = size
         water.anchorPoint = .zero
         water.position = .zero
         water.zPosition = Layer.water
@@ -176,7 +182,8 @@ final class PondTheme: Theme {
     """
 
     /// The pond's water in a few flat shades, worked out on the plane: darker
-    /// pools, pale glints of light, and rings where the mouse passed.
+    /// pools, pale glints of light, the stems below (the texture), and rings
+    /// where the mouse passed.
     /// u_r0…u_r5: ripple centre (plane points), age (s), amplitude; 0 is an empty slot.
     private static let waterShaderSource: String = {
         let ripples = (0..<Tuning.rippleCount).map { "ring(u_r\($0), p)" }
@@ -221,6 +228,9 @@ final class PondTheme: Theme {
             float inPool = step(0.55, pools);
             vec3 color = mix(water, deep, inPool);
             color = mix(color, sheen, step(abs(glints), 0.07) * patches * (1.0 - inPool));
+            // The stems, a little lost in the water's colour, and bent by the ripples.
+            vec4 bed = texture2D(u_texture, v_tex_coord + vec2(0.0, wave * 3.0) / u_size);
+            color = mix(color, bed.rgb / max(bed.a, 0.001) * 0.6 + color * 0.4, step(0.5, bed.a));
             color = mix(color, glint, step(0.08, wave));
             gl_FragColor = vec4(color, 1.0);
         }
