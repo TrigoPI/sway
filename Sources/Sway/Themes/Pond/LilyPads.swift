@@ -213,24 +213,6 @@ final class LilyPads {
         return CGPoint(x: 0.5, y: center / height)
     }
 
-    private static func context(width: CGFloat, height: CGFloat) -> CGContext {
-        let context = CGContext(
-            data: nil, width: Int(width.rounded(.up)), height: Int(height.rounded(.up)),
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// A round pad with a notch, squashed onto the water, a darker rim showing
     /// below it, a lighter patch on its far side, and maybe a flower on top.
     private static func padTexture(radius: CGFloat, notch: CGFloat,
@@ -238,7 +220,8 @@ final class LilyPads {
         let squash = PondTheme.Perspective.squash
         let width = radius * 2 + 2
         let height = rimDepth + radius * 2 * squash + (flower ? flowerRoom : 2)
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let center = CGPoint(x: width / 2, y: rimDepth + radius * squash)
 
         func disc(radius: CGFloat, offset: CGFloat) -> CGPath {
@@ -284,14 +267,15 @@ final class LilyPads {
             context.setFillColor(Palette.heart.cgColor)
             context.fillEllipse(in: CGRect(x: base.x - 3, y: base.y + 7, width: 6, height: 5))
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A small pointed leaf lying on the water.
     private static func leafTexture(length: CGFloat, angle: CGFloat, color: NSColor) -> SKTexture {
         let squash = PondTheme.Perspective.squash
         let side = length * 1.2 + 2
-        let context = context(width: side, height: side)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: side, height: side, antialiased: false)
         let center = CGPoint(x: side / 2, y: side / 2)
         func at(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
             let x = cos(angle) * along - sin(angle) * across
@@ -305,6 +289,6 @@ final class LilyPads {
         context.addPath(leaf)
         context.setFillColor(color.cgColor)
         context.fillPath()
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

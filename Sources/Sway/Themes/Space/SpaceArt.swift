@@ -52,28 +52,21 @@ final class SpaceArt {
     var tintCount: Int { sparkles.count }
 
     init() {
-        var images: [String: Any] = [:]
-        func add(_ name: String, _ canvas: PixelCanvas) {
-            let image = canvas.image()
-            images[name] = NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
-        }
+        var images: [String: CGImage] = [:]
         for (tint, colors) in Self.tints.enumerated() {
-            for level in 0..<Self.sparkleLevels { add("sparkle\(tint)-\(level)", Self.sparkle(colors, level: level)) }
+            for level in 0..<Self.sparkleLevels {
+                images["sparkle\(tint)-\(level)"] = Self.sparkle(colors, level: level).image()
+            }
         }
-        for (index, body) in Self.bodies.enumerated() { add("moon\(index)", Self.planet(body)) }
-        add("shootingStar", Self.streak())
+        for (index, body) in Self.bodies.enumerated() { images["moon\(index)"] = Self.planet(body).image() }
+        images["shootingStar"] = Self.streak().image()
 
-        let atlas = SKTextureAtlas(dictionary: images)
-        func packed(_ name: String) -> SKTexture {
-            let texture = atlas.textureNamed(name)
-            texture.filteringMode = .nearest
-            return texture
-        }
+        let packed = Bitmap.atlas(images, filtering: .nearest)
         sparkles = Self.tints.indices.map { tint in
-            (0..<Self.sparkleLevels).map { packed("sparkle\(tint)-\($0)") }
+            (0..<Self.sparkleLevels).map { packed["sparkle\(tint)-\($0)"]! }
         }
-        moons = Self.bodies.indices.map { (packed("moon\($0)"), Self.bodies[$0].radius) }
-        shootingStar = packed("shootingStar")
+        moons = Self.bodies.indices.map { (packed["moon\($0)"]!, Self.bodies[$0].radius) }
+        shootingStar = packed["shootingStar"]
     }
 
     // MARK: - Drawing

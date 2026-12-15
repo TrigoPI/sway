@@ -238,19 +238,11 @@ final class PalmGrove {
     /// The crown texture spans this much more than the crown's radius, for curled tips.
     private static let crownPadding: CGFloat = 1.1
 
-    private static func context(width: Int, height: Int) -> CGContext {
-        CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-    }
-
     /// A leaning trunk seen from above, along +x from its foot: tapered, ringed,
     /// lit on one side.
     private static func trunkTexture() -> SKTexture {
         let length = 160, width = 26
-        let context = context(width: length, height: width)
+        let context = Bitmap.context(width: length, height: width)
         let l = CGFloat(length), w = CGFloat(width)
         func half(_ t: CGFloat) -> CGFloat { w / 2 * (0.92 - 0.38 * t) }
         let outline = CGMutablePath()
@@ -285,7 +277,7 @@ final class PalmGrove {
         }
         context.strokePath()
         context.restoreGState()
-        return SKTexture(cgImage: context.makeImage()!)
+        return Bitmap.texture(context, filtering: .linear)
     }
 
     /// A crown of pinnate fronds radiating from the top of the trunk, a darker
@@ -294,7 +286,7 @@ final class PalmGrove {
         var random = SeededRandom(seed: seed)
         let radius = 100 * Tuning.textureScale / 2
         let size = Int((radius * 2 * crownPadding).rounded())
-        let context = context(width: size, height: size)
+        let context = Bitmap.context(width: size, height: size)
         let middle = CGFloat(size) / 2
         context.translateBy(x: middle, y: middle)
 
@@ -320,9 +312,7 @@ final class PalmGrove {
             context.setFillColor(Palette.coconut.shaded(1.5).withAlphaComponent(0.6).cgColor)
             context.fillEllipse(in: CGRect(x: c.x - nut * 0.6, y: c.y - nut * 0.1, width: nut * 0.7, height: nut * 0.7))
         }
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .linear
-        return texture
+        return Bitmap.texture(context, filtering: .linear)
     }
 
     /// One frond: a curved rib with leaflets on both sides, longest in the middle,
