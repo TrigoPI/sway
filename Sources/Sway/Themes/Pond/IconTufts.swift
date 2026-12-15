@@ -78,23 +78,14 @@ final class IconTufts {
     /// Moves every texture into one atlas, so SpriteKit draws all the tufts
     /// and leaves in one pass instead of one per texture.
     private func packIntoAtlas() {
-        var images: [String: Any] = [:]
-        func add(_ name: String, _ texture: SKTexture) {
-            let image = texture.cgImage()
-            images[name] = NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
-        }
-        for (index, variant) in tuftTextures.enumerated() { add("tuft\(index)", variant.texture) }
-        for (index, texture) in leafTextures.enumerated() { add("leaf\(index)", texture) }
-        if let shadowTexture { add("shadow", shadowTexture) }
-        let atlas = SKTextureAtlas(dictionary: images)
-        func packed(_ name: String) -> SKTexture {
-            let texture = atlas.textureNamed(name)
-            texture.filteringMode = .nearest
-            return texture
-        }
-        tuftTextures = tuftTextures.indices.map { (packed("tuft\($0)"), tuftTextures[$0].height) }
-        leafTextures = leafTextures.indices.map { packed("leaf\($0)") }
-        if shadowTexture != nil { shadowTexture = packed("shadow") }
+        var images: [String: CGImage] = [:]
+        for (index, variant) in tuftTextures.enumerated() { images["tuft\(index)"] = variant.texture.cgImage() }
+        for (index, texture) in leafTextures.enumerated() { images["leaf\(index)"] = texture.cgImage() }
+        if let shadowTexture { images["shadow"] = shadowTexture.cgImage() }
+        let packed = Bitmap.atlas(images, filtering: .nearest)
+        tuftTextures = tuftTextures.indices.map { (packed["tuft\($0)"]!, tuftTextures[$0].height) }
+        leafTextures = leafTextures.indices.map { packed["leaf\($0)"]! }
+        if shadowTexture != nil { shadowTexture = packed["shadow"] }
     }
 
     /// Lays the tufts and leaves out again around the icons.

@@ -29,8 +29,9 @@ macOS 14+, universal (arm64 + x86_64).
     - `Random.swift` — `SeededRandom` (SplitMix64), so a seed always draws the
       same picture; seeding from an icon's frame keeps an icon's look while it
       stays put.
-    - `Bitmap.swift` — the sRGB bitmap every texture is drawn into, and the
-      texture made from it; pixel art passes `antialiased: false` and `.nearest`.
+    - `Bitmap.swift` — the sRGB bitmap every texture is drawn into, the
+      texture made from it, and `atlas` (images packed so they draw in one
+      pass); pixel art passes `antialiased: false` and `.nearest`.
     - `PixelArt.swift` — `Pixel`, `PixelCanvas` (a bitmap set one pixel at a
       time, in an exact palette) and `ValueNoise` (soft cloud shapes from a seed).
   - `Themes/<Name>/` — one folder per theme.

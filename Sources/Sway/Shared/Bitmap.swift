@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import SpriteKit
 
 /// Offscreen drawing for textures: an sRGB bitmap with premultiplied alpha,
@@ -25,5 +25,21 @@ enum Bitmap {
         let texture = SKTexture(cgImage: context.makeImage()!)
         texture.filteringMode = filtering
         return texture
+    }
+
+    /// Packs images into one atlas and returns each one's texture under its
+    /// name. Textures from one atlas share a sheet, so SpriteKit draws the
+    /// sprites that use them in one pass instead of one per texture.
+    static func atlas(_ images: [String: CGImage], filtering: SKTextureFilteringMode) -> [String: SKTexture] {
+        let atlas = SKTextureAtlas(dictionary: images.mapValues {
+            NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height))
+        })
+        var textures: [String: SKTexture] = [:]
+        for name in images.keys {
+            let texture = atlas.textureNamed(name)
+            texture.filteringMode = filtering
+            textures[name] = texture
+        }
+        return textures
     }
 }
