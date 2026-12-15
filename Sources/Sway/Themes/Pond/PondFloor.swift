@@ -40,13 +40,8 @@ enum PondFloor {
     static func texture(size: CGSize, clusters: [CGPoint]) -> SKTexture {
         let width = max(Int(size.width.rounded(.up)), 1)
         let height = max(Int(size.height.rounded(.up)), 1)
-        let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
         // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         var random = SeededRandom(seed: Tuning.seed)
@@ -67,9 +62,7 @@ enum PondFloor {
         }
         for root in roots { drawStem(from: root, random: &random, in: context) }
 
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A stem wandering on the plane: its heading drifts a little at every bend.

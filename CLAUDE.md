@@ -26,6 +26,13 @@ macOS 14+, universal (arm64 + x86_64).
       they never keep the full frame rate on their own). `FishSchool` takes
       its look (count, size, textures, shadow) from a `FishSchool.Look`; the
       swimming is shared by the Water and Pond themes.
+    - `Random.swift` — `SeededRandom` (SplitMix64), so a seed always draws the
+      same picture; seeding from an icon's frame keeps an icon's look while it
+      stays put.
+    - `Bitmap.swift` — the sRGB bitmap every texture is drawn into, and the
+      texture made from it; pixel art passes `antialiased: false` and `.nearest`.
+    - `PixelArt.swift` — `Pixel`, `PixelCanvas` (a bitmap set one pixel at a
+      time, in an exact palette) and `ValueNoise` (soft cloud shapes from a seed).
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -67,7 +74,7 @@ macOS 14+, universal (arm64 + x86_64).
       one atlas so they draw in one pass.
     - `Space/SpaceTheme.swift` + `SpaceSky.swift` — deep space in pixel art. The sky
       and the galaxy (face-on) are drawn once at one texel per art pixel in an
-      exact palette (`PixelCanvas`); one full-screen shader tilts, turns and
+      exact palette (`PixelCanvas`, in `Shared/`); one full-screen shader tilts, turns and
       gently warps the galaxy (on loops of `u_t`, so it costs no CPU),
       twinkles the stars and bends the sky around a moving mouse (a
       lens). The sky stays on the 4-point grid; the galaxy is sampled at each

@@ -139,11 +139,7 @@ final class SeaweedBed {
         var random = SeededRandom(seed: seed)
         let height = 360
         let width = Int(CGFloat(height) * aspectRatio)
-        let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
+        let context = Bitmap.context(width: width, height: height)
         let h = CGFloat(height)
         let middle = CGFloat(width) / 2
         let waves = CGFloat.random(in: 1.2...2.0, using: &random)
@@ -187,6 +183,6 @@ final class SeaweedBed {
         context.setStrokeColor(Palette.rib)
         context.setLineWidth(2)
         context.strokePath()
-        return SKTexture(cgImage: context.makeImage()!)
+        return Bitmap.texture(context, filtering: .linear)
     }
 }

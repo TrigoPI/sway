@@ -174,28 +174,11 @@ final class ReedBed {
 
     // MARK: - Drawing
 
-    private static func context(width: CGFloat, height: CGFloat) -> CGContext {
-        let context = CGContext(
-            data: nil, width: Int(width.rounded(.up)), height: Int(height.rounded(.up)),
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// A tapering blade, its foot at the bottom middle, curving a little to one side.
     private static func bladeTexture(height: CGFloat, color: NSColor, curve: CGFloat) -> SKTexture {
         let width: CGFloat = 30
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let foot: CGFloat = 6
         let mid = width / 2
         let tip = CGPoint(x: mid + curve * width * 1.6, y: height)
@@ -208,13 +191,14 @@ final class ReedBed {
         context.addPath(path)
         context.setFillColor(color.cgColor)
         context.fillPath()
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A thin stalk carrying a few blue flowers near its top.
     private static func flowerTexture(height: CGFloat, random: inout SeededRandom) -> SKTexture {
         let width: CGFloat = 30
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let mid = width / 2
         context.setFillColor(Palette.stalk.cgColor)
         context.fill(CGRect(x: mid - 2.5, y: 0, width: 5, height: height * 0.85))
@@ -224,6 +208,6 @@ final class ReedBed {
             context.setFillColor(Palette.flowers.randomElement(using: &random)!.cgColor)
             context.fillEllipse(in: CGRect(x: x - 6, y: min(y, height - 13), width: 12, height: 13))
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

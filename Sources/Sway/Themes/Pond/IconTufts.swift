@@ -219,29 +219,12 @@ final class IconTufts {
 
     // MARK: - Drawing
 
-    private static func context(width: CGFloat, height: CGFloat) -> CGContext {
-        let context = CGContext(
-            data: nil, width: Int(width.rounded(.up)), height: Int(height.rounded(.up)),
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        // Hard edges, so the pixelation picks only the palette's colours.
-        context.setShouldAntialias(false)
-        return context
-    }
-
-    private static func texture(_ context: CGContext) -> SKTexture {
-        let texture = SKTexture(cgImage: context.makeImage()!)
-        texture.filteringMode = .nearest
-        return texture
-    }
-
     /// A fan of blades from one foot at the bottom middle, sometimes with a
     /// broad leaf on a stalk among them.
     private static func tuftTexture(height: CGFloat, random: inout SeededRandom) -> SKTexture {
         let width = height * 1.2
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         let mid = width / 2
         let blades = Int.random(in: 4...7, using: &random)
         let hasLeaf = Bool.random(using: &random)
@@ -301,7 +284,7 @@ final class IconTufts {
             context.setFillColor(Palette.leafVein.cgColor)
             context.fillPath()
         }
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// A pointed leaf lying on the water, drawn already squashed by the
@@ -309,7 +292,8 @@ final class IconTufts {
     private static func leafTexture(length: CGFloat, angle: CGFloat,
                                     colors: (fill: NSColor, vein: NSColor)) -> SKTexture {
         let side = length + 4
-        let context = context(width: side, height: side)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: side, height: side, antialiased: false)
         context.translateBy(x: side / 2, y: side / 2)
         context.scaleBy(x: 1, y: PondTheme.Perspective.squash)
         context.rotate(by: angle)
@@ -323,16 +307,17 @@ final class IconTufts {
         context.fillPath()
         context.setFillColor(colors.vein.cgColor)
         context.fill(CGRect(x: -half * 0.8, y: -1, width: half * 1.6, height: 2.5))
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 
     /// The dark patch on the water at a tuft's foot.
     private static func shadowTexture() -> SKTexture {
         let width: CGFloat = 40
         let height = width * 0.4
-        let context = context(width: width, height: height)
+        // Hard edges, so the pixelation picks only the palette's colours.
+        let context = Bitmap.context(width: width, height: height, antialiased: false)
         context.setFillColor(Palette.shadow.cgColor)
         context.fillEllipse(in: CGRect(x: 0, y: 0, width: width, height: height))
-        return texture(context)
+        return Bitmap.texture(context, filtering: .nearest)
     }
 }

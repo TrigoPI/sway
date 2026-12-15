@@ -21,11 +21,7 @@ enum MonsteraLeaf {
     static func image(seed: UInt64, height: Int) -> CGImage {
         var random = SeededRandom(seed: seed)
         let width = Int(CGFloat(height) * aspectRatio)
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { fatalError("Could not create a bitmap context for a leaf") }
+        let context = Bitmap.context(width: width, height: height)
 
         // Leaf coordinates: origin where the midrib meets the stem, blade along +y.
         let length = CGFloat(height) * bladeFraction
