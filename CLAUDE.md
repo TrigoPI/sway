@@ -33,7 +33,10 @@ macOS 14+, universal (arm64 + x86_64).
       texture made from it, and `atlas` (images packed so they draw in one
       pass); pixel art passes `antialiased: false` and `.nearest`.
     - `PixelArt.swift` — `Pixel`, `PixelCanvas` (a bitmap set one pixel at a
-      time, in an exact palette) and `ValueNoise` (soft cloud shapes from a seed).
+      time, in an exact palette), `ValueNoise` (soft cloud shapes from a seed),
+      `bayer` (ordered dither) and `smoothstep`.
+    - `MouseStir.swift` — how much a moving mouse stirs a theme: rises with
+      its speed, fades once it slows (Space's lens, Forest's parting leaves).
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -88,6 +91,19 @@ macOS 14+, universal (arm64 + x86_64).
       flare by swapping textures, shooting stars on the grid's diagonal, and a
       moon orbiting each icon (seeded by its frame), gliding off the grid so it
       moves smoothly.
+    - `Forest/ForestTheme.swift` + `ForestBackdrop.swift` — an enchanted forest
+      at night in pixel art. The backdrop is drawn once at one texel per art
+      pixel in two layers: what stands still (depths, trunks, ground, path,
+      rocks, glowing specks) is the sprite's texture, the foliage a second
+      texture. One shader shifts the foliage by whole art pixels to sway it
+      (on loops of `u_t`) and part it around a moving mouse, and twinkles
+      what glows: glowing things are the only texels above
+      `ForestBackdrop.Tuning.glowLuminance`, so keep other colours under it.
+    - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconMushrooms.swift` — the
+      Forest theme's sprites, drawn once and packed in one atlas: fireflies
+      and glowing moths that drift, keep clear of the icons and scatter from
+      a moving mouse, and glowing mushrooms at the foot of each icon (seeded
+      by its frame), glowing by swapping textures.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
