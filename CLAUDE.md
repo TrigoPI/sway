@@ -60,6 +60,18 @@ macOS 14+, universal (arm64 + x86_64).
     again only when icons move; each tuft is one sprite turning about its
     foot (a fixed breeze, a spring for the mouse), its textures packed in
     one atlas so they draw in one pass.
+  - `SpaceTheme.swift` + `SpaceSky.swift` — deep space in pixel art. The sky
+    and the galaxy (face-on) are drawn once at one texel per art pixel in an
+    exact palette (`PixelCanvas`); one full-screen shader tilts, turns and
+    gently warps the galaxy (on loops of `u_t`, so it costs no CPU), twinkles the stars and bends the sky around a moving mouse (a
+    lens). The sky stays on the 4-point grid; the galaxy is sampled at each
+    screen point so its blocks turn smoothly instead of flickering from cell
+    to cell. The CPU only passes an angle and the lens.
+  - `SpaceArt.swift`, `Sparkles.swift`, `Moons.swift` — the Space theme's
+    sprites, drawn once and packed in one atlas: cross-shaped sparkles that
+    flare by swapping textures, shooting stars on the grid's diagonal, and a
+    moon orbiting each icon (seeded by its frame), gliding off the grid so it
+    moves smoothly.
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
