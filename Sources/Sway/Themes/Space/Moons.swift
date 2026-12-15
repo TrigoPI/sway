@@ -42,8 +42,7 @@ final class IconMoons {
         layer.removeAllChildren()
         moons.removeAll()
         for rect in obstacles {
-            let x = UInt64(bitPattern: Int64(rect.minX.rounded())), y = UInt64(bitPattern: Int64(rect.minY.rounded()))
-            var random = SeededRandom(seed: Tuning.seed ^ (x &* 0x9E37_79B9) ^ (y &* 0x85EB_CA6B))
+            var random = SeededRandom(seed: Tuning.seed, frame: rect)
             let look = art.moons[Int.random(in: 0..<art.moons.count, using: &random)]
             let node = SKSpriteNode(texture: look.texture)
             node.setScale(pixel)

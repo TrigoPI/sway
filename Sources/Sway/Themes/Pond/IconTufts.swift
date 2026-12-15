@@ -123,9 +123,7 @@ final class IconTufts {
         tufts.removeAll()
         guard !tuftTextures.isEmpty else { return }
         for rect in obstacles {
-            var random = SeededRandom(seed: Tuning.seed
-                ^ UInt64(bitPattern: Int64(rect.minX.rounded())) &* 0x9E37_79B9
-                ^ UInt64(bitPattern: Int64(rect.minY.rounded())) &* 0x85EB_CA6B)
+            var random = SeededRandom(seed: Tuning.seed, frame: rect)
             // Feet outside the icon: its lower corners, its sides, under its middle.
             var spots = [
                 CGPoint(x: rect.minX - 2, y: rect.minY + 4),
