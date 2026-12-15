@@ -4,9 +4,7 @@ import SpriteKit
 /// The Forest theme's fliers: fireflies drifting and blinking, each at its
 /// own pace, and a few glowing moths flapping slowly. They wander on slow
 /// curves, keep clear of the icons and of the screen's edges, and scatter
-/// from a moving mouse. Each casts a halo of light added over the scene,
-/// a firefly's waxing and waning with its blink; a halo is a child of its
-/// flier, so it moves with no write of its own.
+/// from a moving mouse.
 ///
 /// Drifting is slow enough for the idle frame rate; only fliers fleeing the
 /// mouse ask for the full rate. A mouse at rest frightens nothing, so a
@@ -40,14 +38,10 @@ final class Fireflies {
         static let blinkPeriod: ClosedRange<CGFloat> = 2.4...6.5
         /// Wing beats per second of a moth.
         static let flapRate: CGFloat = 2.6
-        /// A firefly's light at each of its brightnesses, and a moth's.
-        static let fireflyLight: [CGFloat] = [0, 0.3, 0.65, 1]
-        static let mothLight: CGFloat = 0.8
     }
 
     private struct Flier {
         let node: SKSpriteNode
-        let halo: SKSpriteNode
         let isMoth: Bool
         let pace: CGFloat
         let wanderPhase: CGFloat
@@ -89,17 +83,11 @@ final class Fireflies {
             // Moths over fireflies.
             node.zPosition = isMoth ? 1 : 0
             layer.addChild(node)
-            let halo = SKSpriteNode(texture: isMoth ? art.mothHalos[tint] : art.fireflyHalo)
-            halo.blendMode = .add
-            // Under every flier's body; the node's scale already makes it art pixels.
-            halo.zPosition = -0.5 - node.zPosition
-            halo.alpha = isMoth ? Tuning.mothLight : 0
-            node.addChild(halo)
             // Fireflies keep mostly to the lower part of the wood, near the flowers.
             let position = CGPoint(x: .random(in: 0..<size.width, using: &random),
                                    y: size.height * pow(.random(in: 0.05..<1, using: &random), 1.4))
             fliers.append(Flier(
-                node: node, halo: halo, isMoth: isMoth, pace: .random(in: 0.6...1.4, using: &random),
+                node: node, isMoth: isMoth, pace: .random(in: 0.6...1.4, using: &random),
                 wanderPhase: .random(in: 0...100, using: &random), position: position,
                 heading: .random(in: 0..<(2 * .pi), using: &random),
                 period: isMoth ? 1 / Tuning.flapRate : .random(in: Tuning.blinkPeriod, using: &random),
@@ -196,7 +184,6 @@ final class Fireflies {
             if level != one.frame {
                 one.frame = level
                 one.node.texture = art.fireflies[level]
-                one.halo.alpha = Tuning.fireflyLight[level]
             }
         }
     }

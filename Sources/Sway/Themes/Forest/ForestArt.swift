@@ -4,7 +4,8 @@ import SpriteKit
 /// The Forest theme's small sprites in pixel art, drawn once at one texel per
 /// art pixel and packed in one atlas, so SpriteKit draws them in one pass:
 /// fireflies at a few brightnesses, glowing moths and butterflies with
-/// their wings open and closed, and the halos of light they cast. Every
+/// their wings open and closed. `halo` draws the pools of light the glowing
+/// plants cast. Every
 /// texture has an odd width, so its middle column sits on a node's position.
 final class ForestArt {
     /// One colour of glow, from its light to its shade.
@@ -42,17 +43,12 @@ final class ForestArt {
     /// Firefly brightnesses, from nearly out to a bright cross.
     static let fireflyLevels = 4
 
-    /// A halo's radius, in art pixels.
+    /// A plant's halo's radius, in art pixels.
     static let haloRadius = 13
-    /// The light a firefly casts, before its halo's falloff.
-    private static let fireflyLight = Pixel(0x4E6A1E)
 
     private(set) var fireflies: [SKTexture] = []
     /// `moths[tint][frame]`, frame 0 with the wings open.
     private(set) var moths: [[SKTexture]] = []
-    /// Halos of light to draw added over the scene: a firefly's, then one per moth tint.
-    private(set) var fireflyHalo: SKTexture!
-    private(set) var mothHalos: [SKTexture] = []
 
     init() {
         var images: [String: CGImage] = [:]
@@ -60,15 +56,11 @@ final class ForestArt {
         for (index, tint) in Self.mothTints.enumerated() {
             images["moth\(index)-0"] = Self.draw(Self.mothOpen, tint: tint).image()
             images["moth\(index)-1"] = Self.draw(Self.mothClosed, tint: tint).image()
-            images["halo\(index)"] = Self.halo(Self.dim(tint.base, 0.38)).image()
         }
-        images["halo-firefly"] = Self.halo(Self.fireflyLight).image()
 
         let packed = Bitmap.atlas(images, filtering: .nearest)
         fireflies = (0..<Self.fireflyLevels).map { packed["firefly\($0)"]! }
         moths = Self.mothTints.indices.map { tint in (0...1).map { packed["moth\(tint)-\($0)"]! } }
-        fireflyHalo = packed["halo-firefly"]!
-        mothHalos = Self.mothTints.indices.map { packed["halo\($0)"]! }
     }
 
     // MARK: - Drawing

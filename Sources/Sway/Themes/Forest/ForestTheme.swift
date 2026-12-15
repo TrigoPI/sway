@@ -7,7 +7,7 @@ import simd
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
 /// around a moving mouse; glowing things twinkle. Glowing plants stand in
 /// the grass and bend away from the mouse. Fireflies and glowing moths drift
-/// over it all, lighting what they pass, keeping clear of the icons and
+/// over it all, keeping clear of the icons and
 /// scattering from the mouse, and glowing butterflies flutter around each
 /// icon.
 ///
