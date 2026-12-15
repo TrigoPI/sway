@@ -93,7 +93,7 @@ final class ForestArt {
     /// A pool of light, to be added over the scene: brightest in the middle,
     /// falling off in a few steps that meet in dithered rings, so it stays
     /// pixel art.
-    private static func halo(_ light: Pixel) -> PixelCanvas {
+    static func halo(_ light: Pixel) -> PixelCanvas {
         let radius = haloRadius, side = 2 * radius + 1
         var canvas = PixelCanvas(width: side, height: side)
         let steps = 4.0
@@ -111,7 +111,7 @@ final class ForestArt {
     }
 
     /// A colour scaled towards black.
-    private static func dim(_ pixel: Pixel, _ amount: Double) -> Pixel {
+    static func dim(_ pixel: Pixel, _ amount: Double) -> Pixel {
         func scale(_ channel: UInt8) -> UInt32 { UInt32((Double(channel) * amount).rounded()) }
         return Pixel(scale(pixel.r) << 16 | scale(pixel.g) << 8 | scale(pixel.b))
     }

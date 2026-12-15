@@ -5,9 +5,11 @@ import simd
 /// An enchanted forest at night in pixel art: a canopy overhead, great
 /// trunks at the edges, a path into a clearing lit from within, beds of
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
-/// around a moving mouse; glowing things twinkle. Fireflies and glowing
-/// moths drift over it all, keeping clear of the icons and scattering from
-/// the mouse, and glowing butterflies flutter around each icon.
+/// around a moving mouse; glowing things twinkle. Glowing plants stand in
+/// the grass and bend away from the mouse. Fireflies and glowing moths drift
+/// over it all, lighting what they pass, keeping clear of the icons and
+/// scattering from the mouse, and glowing butterflies flutter around each
+/// icon.
 ///
 /// The backdrop is one full-screen sprite with a fragment shader. Its two
 /// layers are drawn once at one texel per art pixel (`ForestBackdrop`): the
@@ -34,9 +36,12 @@ final class ForestTheme: Theme {
     private var obstacles: [CGRect] = []
     private let fireflies = Fireflies()
     private let butterflies = IconButterflies()
+    private let plants = GlowingPlants()
 
     /// Drawing order over the backdrop.
     private enum Layer {
+        /// Plants and the light they cast take up to half a step over this.
+        static let plants: CGFloat = 0
         static let fliers: CGFloat = 1
         /// The icons' butterflies flutter in front of the drifting fliers.
         static let butterflies: CGFloat = 2
@@ -65,6 +70,7 @@ final class ForestTheme: Theme {
         )
         scene.addChild(wood)
 
+        plants.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: Layer.plants)
         let art = ForestArt()
         butterflies.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.butterflies)
         fireflies.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.fliers)
@@ -82,10 +88,12 @@ final class ForestTheme: Theme {
             self.obstacles = obstacles
             fireflies.layOut(obstacles)
             butterflies.layOut(obstacles)
+            plants.layOut(obstacles)
         }
         butterflies.update(time: time)
+        let bending = plants.update(dt: dt, time: time, mouse: mouse)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
-        return part.strength > 0 || fleeing
+        return part.strength > 0 || fleeing || bending
     }
 
     // MARK: - Shader
