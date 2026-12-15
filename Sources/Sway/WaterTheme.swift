@@ -70,7 +70,7 @@ final class WaterTheme: Theme {
     private let islands = SandIslands()
     private let palms = PalmGrove()
     private let seaweed = SeaweedBed()
-    private let school = FishSchool()
+    private let school = FishSchool(look: .lagoon)
 
     /// Drawing order above the water.
     private enum Layer {
@@ -108,7 +108,7 @@ final class WaterTheme: Theme {
         seaweed.build(in: scene, zPosition: Layer.seaweed)
         islands.build(in: scene, zPosition: Layer.islands)
         palms.build(in: scene, zPosition: Layer.palms, shadowZPosition: Layer.palmShadows)
-        school.build(in: scene, zPosition: Layer.fish)
+        school.build(in: scene, size: size, zPosition: Layer.fish)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {

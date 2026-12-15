@@ -8,12 +8,33 @@ import SpriteKit
 /// the full rate. A mouse at rest is steered around like an icon, so a fish
 /// wandering past the parked pointer does not wake the frame rate. The shore
 /// is a wall: a fish driven onto it, by the mouse or anything else, slides
-/// along it instead. Each fish is a body and a tail drawn once, with a shadow
-/// on the floor below it.
+/// along it instead. Each fish is a body and a tail drawn once, with an
+/// optional shadow on the floor below it; how they look comes from a `Look`.
 final class FishSchool {
+    /// What the fish look like; the way they swim is the same for every look.
+    struct Look {
+        let count: Int
+        let length: ClosedRange<CGFloat>
+        /// The body and tail of the fish at an index, laid out as `bodyAspect`,
+        /// `pivot`, `tailLength` and `tailSpan` say.
+        let textures: (Int) -> (body: SKTexture, tail: SKTexture)
+        let bodyAlpha: CGFloat
+        /// How dark the shadow on the floor is; 0 for no shadow.
+        let shadowAlpha: CGFloat
+        let seed: UInt64
+
+        /// Dark lagoon fish with a touch of colour along the back, for the Water theme.
+        static let lagoon = Look(
+            count: 7, length: 48...80,
+            textures: { index in
+                let accent = Palette.accents[index % Palette.accents.count]
+                return (bodyTexture(accent: accent), tailTexture(accent: accent))
+            },
+            bodyAlpha: 0.9, shadowAlpha: 0.2, seed: 0xF15_4F15
+        )
+    }
+
     enum Tuning {
-        static let count = 7
-        static let length: ClosedRange<CGFloat> = 48...80
         /// Cruising speed, in points per second, before each fish's own factor.
         static let cruiseSpeed: CGFloat = 26
         static let fleeSpeed: CGFloat = 300
@@ -39,17 +60,13 @@ final class FishSchool {
         static let tailSwing: CGFloat = 0.3
         /// Where the shadow falls, as an offset from the fish, and how dark it is.
         static let shadowOffset = CGVector(dx: 14, dy: -18)
-        static let shadowAlpha: CGFloat = 0.2
-        static let bodyAlpha: CGFloat = 0.9
     }
 
     private struct Fish {
         let node: SKNode
         let body: SKSpriteNode
         let tail: SKSpriteNode
-        let shadow: SKNode
-        let shadowBody: SKSpriteNode
-        let shadowTail: SKSpriteNode
+        let shadow: (node: SKNode, body: SKSpriteNode, tail: SKSpriteNode)?
         let length: CGFloat
         /// This fish's share of the cruising speed, so the school spreads out.
         let pace: CGFloat
@@ -61,18 +78,24 @@ final class FishSchool {
         var tailPhase: CGFloat
     }
 
+    private let look: Look
     private var fish: [Fish] = []
     private var bounds: CGRect = .zero
     private var lastMouse: CGPoint?
 
-    func build(in scene: SKScene, zPosition: CGFloat) {
-        bounds = CGRect(origin: .zero, size: scene.size)
-        var random = SeededRandom(seed: 0xF15_4F15)
-        for index in 0..<Tuning.count {
-            let length = CGFloat.random(in: Tuning.length, using: &random)
-            let accent = Palette.accents[index % Palette.accents.count]
-            let bodyTexture = Self.bodyTexture(accent: accent)
-            let tailTexture = Self.tailTexture(accent: accent)
+    init(look: Look) {
+        self.look = look
+    }
+
+    /// - Parameters:
+    ///   - parent: the node the fish swim in; positions are in its coordinates.
+    ///   - size: the area they keep to, from the parent's origin.
+    func build(in parent: SKNode, size: CGSize, zPosition: CGFloat) {
+        bounds = CGRect(origin: .zero, size: size)
+        var random = SeededRandom(seed: look.seed)
+        for index in 0..<look.count {
+            let length = CGFloat.random(in: look.length, using: &random)
+            let (bodyTexture, tailTexture) = look.textures(index)
 
             func makeFish(shadow: Bool) -> (SKNode, SKSpriteNode, SKSpriteNode) {
                 let node = SKNode()
@@ -90,13 +113,13 @@ final class FishSchool {
                     }
                     node.addChild(part)
                 }
-                node.alpha = shadow ? Tuning.shadowAlpha : Tuning.bodyAlpha
+                node.alpha = shadow ? look.shadowAlpha : look.bodyAlpha
                 node.zPosition = zPosition + (shadow ? 0 : 1) + CGFloat(index) * 0.01
-                scene.addChild(node)
+                parent.addChild(node)
                 return (node, body, tail)
             }
 
-            let (shadow, shadowBody, shadowTail) = makeFish(shadow: true)
+            let shadow = look.shadowAlpha > 0 ? makeFish(shadow: true) : nil
             let (node, body, tail) = makeFish(shadow: false)
             let position = CGPoint(
                 x: CGFloat.random(in: 0.25...0.75, using: &random) * bounds.width,
@@ -104,7 +127,7 @@ final class FishSchool {
             )
             fish.append(Fish(
                 node: node, body: body, tail: tail,
-                shadow: shadow, shadowBody: shadowBody, shadowTail: shadowTail,
+                shadow: shadow,
                 length: length,
                 pace: CGFloat.random(in: 0.8...1.25, using: &random),
                 wanderPhase: CGFloat.random(in: 0...100, using: &random),
@@ -116,10 +139,11 @@ final class FishSchool {
         }
     }
 
-    /// - Parameter shore: signed distance to the shore, negative on the sand.
+    /// - Parameter shore: signed distance to the shore, negative on the sand;
+    ///   by default there is none.
     /// - Returns: whether a fish is fleeing.
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [ObstacleField],
-                shore: (CGPoint) -> CGFloat) -> Bool {
+                shore: (CGPoint) -> CGFloat = { _ in .infinity }) -> Bool {
         var isActive = false
         let mouseMoves = mouse != nil && lastMouse != nil && mouse != lastMouse
         lastMouse = mouse
@@ -224,10 +248,9 @@ final class FishSchool {
         // The head swings a little against the tail, and the tail hangs off the body's back.
         let bodyAngle = -0.25 * swing
         let back = CGPoint(x: -one.length * Self.pivot * cos(bodyAngle), y: -one.length * Self.pivot * sin(bodyAngle))
-        for (node, body, tail, offset) in [
-            (one.node, one.body, one.tail, CGVector.zero),
-            (one.shadow, one.shadowBody, one.shadowTail, Tuning.shadowOffset),
-        ] {
+        var parts = [(one.node, one.body, one.tail, CGVector.zero)]
+        if let shadow = one.shadow { parts.append((shadow.node, shadow.body, shadow.tail, Tuning.shadowOffset)) }
+        for (node, body, tail, offset) in parts {
             node.position = CGPoint(x: one.position.x + offset.dx, y: one.position.y + offset.dy)
             node.zRotation = one.heading
             body.zRotation = bodyAngle
@@ -239,10 +262,10 @@ final class FishSchool {
     // MARK: - Drawing
 
     /// Body height over length; where the body pivots, from its back end; tail size over body length.
-    private static let bodyAspect: CGFloat = 0.42
-    private static let pivot: CGFloat = 0.55
-    private static let tailLength: CGFloat = 0.34
-    private static let tailSpan: CGFloat = 0.42
+    static let bodyAspect: CGFloat = 0.42
+    static let pivot: CGFloat = 0.55
+    static let tailLength: CGFloat = 0.34
+    static let tailSpan: CGFloat = 0.42
 
     private enum Palette {
         static let body = NSColor(calibratedRed: 0.07, green: 0.20, blue: 0.27, alpha: 1)
