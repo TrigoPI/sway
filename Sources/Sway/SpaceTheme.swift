@@ -3,7 +3,8 @@ import SpriteKit
 import simd
 
 /// Deep space in pixel art: a dark violet sky with a band of blue nebula and
-/// twinkling stars, a large spiral galaxy, tilted, turning very slowly,
+/// twinkling stars, a large spiral galaxy, tilted, turning very slowly and
+/// gently breathing (its arms winding and its disc stretching),
 /// bright crosses of light that flare now and then, a shooting star now and
 /// then, and a small moon orbiting each icon. Moving the mouse bends the sky
 /// around it like a gravitational lens.
@@ -219,6 +220,18 @@ final class SpaceTheme: Theme {
         l = vec2(u_shape.z * l.x + u_shape.w * l.y, -u_shape.w * l.x + u_shape.z * l.y);
         l.y /= u_shape.y;
         l = vec2(u_g.z * l.x + u_g.w * l.y, -u_g.w * l.x + u_g.z * l.y);
+
+        // The disc breathes: its heart winds its arms tighter and looser,
+        // a slow tide stretches it one way then the other, and a faint wave
+        // runs out along the arms. All loop when u_t wraps.
+        float rn = length(l) / u_shape.x;
+        float wind = 0.35 * sin(u_t * W * 2.0) * (1.0 - smoothstep(0.0, 1.0, rn));
+        float cw = cos(wind), sw = sin(wind);
+        l = vec2(cw * l.x - sw * l.y, sw * l.x + cw * l.y);
+        float theta = atan(l.y, l.x);
+        l *= 1.0 + 0.05 * rn * sin(2.0 * theta - u_t * W * 3.0)
+                 + 0.02 * sin(rn * 14.0 - u_t * W * 8.0);
+
         vec2 uv = l / (2.0 * u_shape.x) + 0.5;
         float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
         vec4 disc = texture2D(u_galaxy, clamp(uv, 0.0, 1.0));
