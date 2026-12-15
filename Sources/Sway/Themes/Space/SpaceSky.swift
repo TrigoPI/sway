@@ -32,12 +32,6 @@ enum SpaceSky {
     /// Where the galaxy's density crosses into each shade of `Palette.galaxy`.
     private static let galaxyLevels: [Double] = [0.05, 0.12, 0.22, 0.34, 0.47, 0.62, 0.80, 0.95]
 
-    /// A 4×4 ordered dither, 0..<1, so shades meet in a checkered edge instead of a line.
-    private static func bayer(_ x: Int, _ y: Int) -> Double {
-        let matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-        return (Double(matrix[(y & 3) * 4 + (x & 3)]) + 0.5) / 16
-    }
-
     /// The sky: a dark violet gradient, a band of blue nebula, some haze and stars.
     static func background(width: Int, height: Int) -> SKTexture {
         var canvas = PixelCanvas(width: width, height: height)
@@ -133,10 +127,5 @@ enum SpaceSky {
             }
         }
         return canvas.texture()
-    }
-
-    private static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
-        let t = min(max((x - edge0) / (edge1 - edge0), 0), 1)
-        return t * t * (3 - 2 * t)
     }
 }

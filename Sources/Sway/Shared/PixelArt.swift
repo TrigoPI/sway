@@ -91,3 +91,16 @@ struct ValueNoise {
         return sum / 0.9375
     }
 }
+
+/// A 4×4 ordered dither, 0..<1, so shades meet in a checkered edge instead of a line.
+func bayer(_ x: Int, _ y: Int) -> Double {
+    let matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+    return (Double(matrix[(y & 3) * 4 + (x & 3)]) + 0.5) / 16
+}
+
+/// 0 below `edge0`, 1 above `edge1` and a smooth rise between, as in a shader.
+/// `edge0` may be above `edge1` for a fall.
+func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
+    let t = min(max((x - edge0) / (edge1 - edge0), 0), 1)
+    return t * t * (3 - 2 * t)
+}
