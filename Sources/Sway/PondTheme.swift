@@ -39,8 +39,13 @@ final class PondTheme: Theme {
         /// turning at the edge, a pad bobbing), so its frame never changes. A
         /// whole number of art pixels, so the render's texels line up with them.
         static let bleed = CGSize(width: 220, height: 140)
-        /// Ripple slots in the shader; a ripple with no free slot is dropped.
-        static let rippleCount = 6
+        /// Ripple slots in the shader; a ripple with no free slot is dropped. Enough
+        /// for a fast sweep: one ring per `mouseStep` lasting `rippleLifetime`
+        /// fills them only past about 1200 points per second. Each slot is one
+        /// cheap test per water texel, and the water renders at art-pixel size.
+        /// A multiple of 4: the shader gets them four to a matrix, as each
+        /// uniform takes one of Metal's 31 buffers.
+        static let rippleCount = 32
         /// How fast a ring spreads, in plane points per second. Must match the shader.
         static let rippleSpeed: CGFloat = 120
         /// How long a ripple lasts, in seconds; its opacity eases down to zero
@@ -135,8 +140,8 @@ final class PondTheme: Theme {
         frameHolder.zPosition = Layer.water - 1
         content.addChild(frameHolder)
 
-        rippleUniforms = (0..<Tuning.rippleCount).map {
-            SKUniform(name: "u_r\($0)", vectorFloat4: vector_float4(0, 0, 0, 0))
+        rippleUniforms = (0..<Tuning.rippleCount / 4).map {
+            SKUniform(name: "u_r\($0)", matrixFloat4x4: matrix_float4x4())
         }
         let water = SKSpriteNode(texture: PondFloor.texture(size: size, clusters: Tuning.clusters))
         water.size = size
@@ -224,17 +229,26 @@ final class PondTheme: Theme {
         lastRippleTime = time
     }
 
-    /// Hands the live ripples to the shader, clearing a dead slot once.
+    /// Hands the live ripples to the shader, four to a matrix, rewriting a
+    /// matrix only while one of its slots is alive or has just died.
     private func writeRipples() {
-        for index in ripples.indices {
-            let ripple = ripples[index]
-            let alive = ripple.strength > 0
-            guard alive || slotWasAlive[index] else { continue }
-            slotWasAlive[index] = alive
-            rippleUniforms[index].vectorFloat4Value = alive
-                ? vector_float4(Float(ripple.center.x), Float(ripple.center.y),
-                                Float(ripple.age), Float(ripple.amplitude))
-                : vector_float4(0, 0, 0, 0)
+        for group in rippleUniforms.indices {
+            let slots = group * 4..<group * 4 + 4
+            var changed = false
+            for index in slots {
+                let alive = ripples[index].strength > 0
+                changed = changed || alive || slotWasAlive[index]
+                slotWasAlive[index] = alive
+            }
+            guard changed else { continue }
+            let columns = slots.map { index -> vector_float4 in
+                let ripple = ripples[index]
+                guard ripple.strength > 0 else { return vector_float4(0, 0, 0, 0) }
+                return vector_float4(Float(ripple.center.x), Float(ripple.center.y),
+                                     Float(ripple.age), Float(ripple.amplitude))
+            }
+            rippleUniforms[group].matrixFloat4x4Value =
+                matrix_float4x4(columns: (columns[0], columns[1], columns[2], columns[3]))
         }
     }
 
@@ -256,9 +270,10 @@ final class PondTheme: Theme {
     /// The pond's water in a few flat shades, worked out on the plane: darker
     /// pools, pale glints of light, the stems below (the texture), and rings
     /// where the mouse passed.
-    /// u_r0…u_r5: ripple centre (plane points), age (s), amplitude; 0 is an empty slot.
+    /// u_r0, u_r1…: four ripples each, one per column: centre (plane points),
+    /// age (s), amplitude; 0 is an empty slot.
     private static let waterShaderSource: String = {
-        let ripples = (0..<Tuning.rippleCount).map { "ring(u_r\($0), p)" }
+        let ripples = (0..<Tuning.rippleCount).map { "ring(u_r\($0 / 4)[\($0 % 4)], p)" }
             .reduce("0.0") { "max(\($0), \($1))" }
         return """
         // Frequencies are multiples of W = 2π/120, so the pattern loops when u_t wraps.
