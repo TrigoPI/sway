@@ -7,7 +7,7 @@ import simd
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
 /// around a moving mouse; glowing things twinkle. Fireflies and glowing
 /// moths drift over it all, keeping clear of the icons and scattering from
-/// the mouse, and glowing mushrooms grow around each icon.
+/// the mouse, and glowing butterflies flutter around each icon.
 ///
 /// The backdrop is one full-screen sprite with a fragment shader. Its two
 /// layers are drawn once at one texel per art pixel (`ForestBackdrop`): the
@@ -33,12 +33,13 @@ final class ForestTheme: Theme {
     private var part = MouseStir(Tuning.part)
     private var obstacles: [CGRect] = []
     private let fireflies = Fireflies()
-    private let mushrooms = IconMushrooms()
+    private let butterflies = IconButterflies()
 
     /// Drawing order over the backdrop.
     private enum Layer {
-        static let mushrooms: CGFloat = 1
-        static let fliers: CGFloat = 2
+        static let fliers: CGFloat = 1
+        /// The icons' butterflies flutter in front of the drifting fliers.
+        static let butterflies: CGFloat = 2
     }
 
     func build(in scene: SKScene) {
@@ -65,7 +66,7 @@ final class ForestTheme: Theme {
         scene.addChild(wood)
 
         let art = ForestArt()
-        mushrooms.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.mushrooms)
+        butterflies.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.butterflies)
         fireflies.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.fliers)
     }
 
@@ -80,9 +81,9 @@ final class ForestTheme: Theme {
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             fireflies.layOut(obstacles)
-            mushrooms.layOut(obstacles)
+            butterflies.layOut(obstacles)
         }
-        mushrooms.update(time: time)
+        butterflies.update(time: time)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         return part.strength > 0 || fleeing
     }

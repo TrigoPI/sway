@@ -99,11 +99,11 @@ macOS 14+, universal (arm64 + x86_64).
       (on loops of `u_t`) and part it around a moving mouse, and twinkles
       what glows: glowing things are the only texels above
       `ForestBackdrop.Tuning.glowLuminance`, so keep other colours under it.
-    - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconMushrooms.swift` — the
+    - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconButterflies.swift` — the
       Forest theme's sprites, drawn once and packed in one atlas: fireflies
       and glowing moths that drift, keep clear of the icons and scatter from
-      a moving mouse, and glowing mushrooms around each icon (seeded
-      by its frame), glowing by swapping textures.
+      a moving mouse, and glowing butterflies looping around each icon
+      (seeded by its frame), flapping by swapping textures.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
