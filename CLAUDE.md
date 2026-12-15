@@ -105,10 +105,9 @@ macOS 14+, universal (arm64 + x86_64).
       Forest theme's sprites, drawn once and packed in one atlas: fireflies
       and glowing moths that drift, keep clear of the icons and scatter from
       a moving mouse, and glowing butterflies looping around each icon
-      (seeded by its frame), flapping by swapping textures. Fliers light
-      the scene with a halo drawn added over it, a child of the flier so it
-      costs no write.
-    - `Forest/GlowingPlants.swift` — glowing plants in the grass, each a
+      (seeded by its frame), flapping by swapping textures.
+    - `Forest/GlowingPlants.swift` — glowing plants on the lawn in the middle
+      (between the bushes and the ferns, off `ForestBackdrop.path`), each a
       `SwayingBlade` that bends by swapping frames drawn with the stem bent
       (one per art pixel the tip leans), so it stays on the grid; a brushed
       plant flares its light and shakes off motes of dust. A plant an icon
