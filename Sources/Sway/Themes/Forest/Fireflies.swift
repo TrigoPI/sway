@@ -178,8 +178,8 @@ final class Fireflies {
                 one.node.xScale = one.facing * pixel
             }
         } else {
-            // Mostly dim, glowing up once per period.
-            let glow = pow(0.5 + 0.5 * sin(cycle * 2 * .pi), 3)
+            // Glowing up once per period, lit about half the time.
+            let glow = pow(0.5 + 0.5 * sin(cycle * 2 * .pi), 1.4)
             let level = min(Int(glow * CGFloat(ForestArt.fireflyLevels)), ForestArt.fireflyLevels - 1)
             if level != one.frame {
                 one.frame = level
