@@ -43,14 +43,9 @@ final class PondTheme: Theme {
         static let rippleCount = 6
         /// How fast a ring spreads, in plane points per second. Must match the shader.
         static let rippleSpeed: CGFloat = 120
-        /// How fast a ripple fades, per second.
-        static let rippleDecay: CGFloat = 1.1
-        /// Amplitude at and above which a ring is drawn in the full glint colour;
-        /// under it the ring fades to the water in `rippleShades` steps.
-        static let rippleFull: CGFloat = 0.45
-        static let rippleShades: CGFloat = 4
-        /// Amplitude under which a ripple no longer shows, and is dropped.
-        static var rippleFloor: CGFloat { rippleFull / rippleShades }
+        /// How long a ripple lasts, in seconds; its opacity eases down to zero
+        /// over that time, so it never vanishes while it still shows.
+        static let rippleLifetime: CGFloat = 2.4
         /// Distance the mouse travels on the water between two ripples, in plane points.
         static let mouseStep: CGFloat = 90
         /// Mouse speed, in plane points per second, that gives a full-strength ripple.
@@ -69,8 +64,12 @@ final class PondTheme: Theme {
         var age: CGFloat
         var strength: CGFloat
 
-        var amplitude: CGFloat { strength * exp(-Tuning.rippleDecay * age) }
-        var isAlive: Bool { strength > 0 && amplitude > Tuning.rippleFloor }
+        /// The ring's opacity: its strength, easing down to zero at the end of its life.
+        var amplitude: CGFloat {
+            let left = max(1 - age / Tuning.rippleLifetime, 0)
+            return strength * left * left
+        }
+        var isAlive: Bool { strength > 0 && age < Tuning.rippleLifetime }
 
         static let none = Ripple(center: .zero, age: 0, strength: 0)
     }
@@ -273,12 +272,12 @@ final class PondTheme: Theme {
         }
 
         // One ripple: a crisp line at its front and a fainter one behind,
-        // weighted by its amplitude.
+        // as opaque as its amplitude.
         float ring(vec4 r, vec2 p) {
             if (r.w <= 0.0) { return 0.0; }
             float band = length(p - r.xy) - r.z * \(Double(Tuning.rippleSpeed));
-            float front = 1.0 - smoothstep(4.0, 7.0, abs(band));
-            float behind = 1.0 - smoothstep(3.0, 6.0, abs(band + 24.0));
+            float front = step(abs(band), 5.5);
+            float behind = step(abs(band + 24.0), 4.5);
             return max(front, behind * 0.6) * r.w;
         }
 
@@ -304,10 +303,8 @@ final class PondTheme: Theme {
             // The stems, a little lost in the water's colour, and bent by the ripples.
             vec4 bed = texture2D(u_texture, v_tex_coord + vec2(0.0, wave * 3.0) / u_size);
             color = mix(color, bed.rgb / max(bed.a, 0.001) * 0.6 + color * 0.4, step(0.5, bed.a));
-            // A fading ring steps from the glint colour back to the water's.
-            #define SHADES \(Double(Tuning.rippleShades))
-            float shade = floor(clamp(wave / \(Double(Tuning.rippleFull)), 0.0, 1.0) * SHADES) / SHADES;
-            color = mix(color, glint, shade);
+            // A fading ring blends back into the water as its opacity reaches zero.
+            color = mix(color, glint, wave);
             gl_FragColor = vec4(color, 1.0);
         }
         """
