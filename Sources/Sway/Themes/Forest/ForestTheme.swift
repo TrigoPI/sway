@@ -5,7 +5,9 @@ import simd
 /// An enchanted forest at night in pixel art: a canopy overhead, great
 /// trunks at the edges, a path into a clearing lit from within, beds of
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
-/// around a moving mouse; glowing things twinkle.
+/// around a moving mouse; glowing things twinkle. Fireflies and glowing
+/// moths drift over it all, keeping clear of the icons and scattering from
+/// the mouse.
 ///
 /// The backdrop is one full-screen sprite with a fragment shader. Its two
 /// layers are drawn once at one texel per art pixel (`ForestBackdrop`): the
@@ -29,6 +31,13 @@ final class ForestTheme: Theme {
     /// The parting: its centre (points), strength (0...1) and reach (points).
     private let partUniform = SKUniform(name: "u_part", vectorFloat4: vector_float4(0, 0, 0, 1))
     private var part = MouseStir(Tuning.part)
+    private var obstacles: [CGRect] = []
+    private let fireflies = Fireflies()
+
+    /// Drawing order over the backdrop.
+    private enum Layer {
+        static let fliers: CGFloat = 2
+    }
 
     func build(in scene: SKScene) {
         let size = scene.size
@@ -52,6 +61,9 @@ final class ForestTheme: Theme {
             ]
         )
         scene.addChild(wood)
+
+        let art = ForestArt()
+        fireflies.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.fliers)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -62,7 +74,12 @@ final class ForestTheme: Theme {
             partUniform.vectorFloat4Value = vector_float4(Float(part.center.x), Float(part.center.y),
                                                           Float(part.strength), Float(Tuning.partRadius))
         }
-        return part.strength > 0
+        if obstacles != self.obstacles {
+            self.obstacles = obstacles
+            fireflies.layOut(obstacles)
+        }
+        let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
+        return part.strength > 0 || fleeing
     }
 
     // MARK: - Shader
