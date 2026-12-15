@@ -7,7 +7,7 @@ import simd
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
 /// around a moving mouse; glowing things twinkle. Fireflies and glowing
 /// moths drift over it all, keeping clear of the icons and scattering from
-/// the mouse.
+/// the mouse, and glowing mushrooms grow at the foot of each icon.
 ///
 /// The backdrop is one full-screen sprite with a fragment shader. Its two
 /// layers are drawn once at one texel per art pixel (`ForestBackdrop`): the
@@ -33,9 +33,11 @@ final class ForestTheme: Theme {
     private var part = MouseStir(Tuning.part)
     private var obstacles: [CGRect] = []
     private let fireflies = Fireflies()
+    private let mushrooms = IconMushrooms()
 
     /// Drawing order over the backdrop.
     private enum Layer {
+        static let mushrooms: CGFloat = 1
         static let fliers: CGFloat = 2
     }
 
@@ -63,6 +65,7 @@ final class ForestTheme: Theme {
         scene.addChild(wood)
 
         let art = ForestArt()
+        mushrooms.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.mushrooms)
         fireflies.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.fliers)
     }
 
@@ -77,7 +80,9 @@ final class ForestTheme: Theme {
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             fireflies.layOut(obstacles)
+            mushrooms.layOut(obstacles)
         }
+        mushrooms.update(time: time)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         return part.strength > 0 || fleeing
     }
