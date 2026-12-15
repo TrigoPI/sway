@@ -16,6 +16,8 @@ final class ForestArt {
         Tint(light: Pixel(0xFFF6C8), base: Pixel(0xF6CE6A), dark: Pixel(0xA87C34)),
         Tint(light: Pixel(0xDCFFF6), base: Pixel(0x7AE8D6), dark: Pixel(0x34948C)),
         Tint(light: Pixel(0xFFE2F2), base: Pixel(0xF0A2D0), dark: Pixel(0x9C5484)),
+        Tint(light: Pixel(0xE6E0FF), base: Pixel(0xA894F4), dark: Pixel(0x5C4AA8)),
+        Tint(light: Pixel(0xFFE4C8), base: Pixel(0xF49A5A), dark: Pixel(0xA0522E)),
     ]
 
     /// A mushroom's cap, lit and dim, its spots and its stem.

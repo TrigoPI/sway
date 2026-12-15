@@ -16,8 +16,8 @@ final class Fireflies {
     enum Tuning {
         static let seed: UInt64 = 0xF1_2EF1
         /// Fireflies per million square points.
-        static let density: CGFloat = 34
-        static let moths = 4
+        static let density: CGFloat = 75
+        static let moths = 11
         /// Drifting speed, in points per second, before each flier's own pace.
         static let fireflySpeed: CGFloat = 16
         static let mothSpeed: CGFloat = 28
