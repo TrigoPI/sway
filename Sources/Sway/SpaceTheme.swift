@@ -4,8 +4,9 @@ import simd
 
 /// Deep space in pixel art: a dark violet sky with a band of blue nebula and
 /// twinkling stars, a large spiral galaxy, tilted, turning very slowly,
-/// bright crosses of light that flare now and then, and a small moon
-/// orbiting each icon.
+/// bright crosses of light that flare now and then, a shooting star now and
+/// then, and a small moon orbiting each icon. Moving the mouse bends the sky
+/// around it like a gravitational lens.
 ///
 /// The sky is one full-screen sprite with a fragment shader. Its texture is
 /// the sky drawn once at one texel per art pixel; the galaxy is a second
@@ -34,6 +35,13 @@ final class SpaceTheme: Theme {
         ]
         /// How far from an icon area the core must be to stay put, in points.
         static let coreClearance: CGFloat = 140
+        /// Reach of the lens around the mouse, in points.
+        static let lensRadius: CGFloat = 150
+        /// Mouse speed, in points per second, that bends the sky the most.
+        static let lensFullSpeed: CGFloat = 900
+        /// How fast the lens grows towards the mouse's speed, and fades once it slows, per second.
+        static let lensRise: CGFloat = 8
+        static let lensFade: CGFloat = 0.9
     }
 
     private var size: CGSize = .zero
@@ -43,12 +51,19 @@ final class SpaceTheme: Theme {
     private var galaxyCenter: CGPoint = .zero
     private var galaxyAngle: CGFloat = .nan
     private var obstacles: [CGRect] = []
+    /// The lens: its centre (points), strength (0...1) and reach (points).
+    private let lensUniform = SKUniform(name: "u_lens", vectorFloat4: vector_float4(0, 0, 0, 1))
+    private var lensCenter: CGPoint = .zero
+    private var lensStrength: CGFloat = 0
+    private var lastMouse: CGPoint?
     private let sparkles = StarSparkles()
     private let moons = IconMoons()
+    private let shootingStars = ShootingStars()
 
     /// Drawing order over the sky.
     private enum Layer {
         static let sparkles: CGFloat = 1
+        static let shootingStars: CGFloat = 1.5
         static let moons: CGFloat = 2
     }
 
@@ -75,6 +90,7 @@ final class SpaceTheme: Theme {
                     Float(radius), Float(Tuning.galaxyTilt),
                     Float(cos(Tuning.galaxySlant)), Float(sin(Tuning.galaxySlant)))),
                 galaxyUniform,
+                lensUniform,
                 timeUniform,
             ]
         )
@@ -83,6 +99,7 @@ final class SpaceTheme: Theme {
         let art = SpaceArt()
         sparkles.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.sparkles)
         moons.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.moons)
+        shootingStars.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.shootingStars)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -96,9 +113,11 @@ final class SpaceTheme: Theme {
             moons.layOut(obstacles)
         }
         turnGalaxy(time: time)
+        let lensActive = bendSky(mouse: mouse, dt: dt)
         sparkles.update(time: time)
         moons.update(time: time)
-        return false
+        let shooting = shootingStars.update(time: time)
+        return lensActive || shooting
     }
 
     // MARK: - Galaxy
@@ -130,11 +149,39 @@ final class SpaceTheme: Theme {
                                                         Float(cos(angle)), Float(sin(angle)))
     }
 
+    // MARK: - Lens
+
+    /// Bends the sky around the mouse like a gravitational lens, as much as
+    /// it moves fast, fading out once it stops.
+    /// - Returns: whether the lens still shows, so it fades at the full frame rate.
+    private func bendSky(mouse: CGPoint?, dt: CGFloat) -> Bool {
+        var target: CGFloat = 0
+        if let mouse {
+            if let lastMouse {
+                let speed = hypot(mouse.x - lastMouse.x, mouse.y - lastMouse.y) / dt
+                target = min(speed / Tuning.lensFullSpeed, 1)
+            }
+            lensCenter = mouse
+        }
+        lastMouse = mouse
+        let strength = target > lensStrength
+            ? lensStrength + (target - lensStrength) * min(dt * Tuning.lensRise, 1)
+            : max(target, lensStrength - dt * Tuning.lensFade)
+        let changed = strength != lensStrength || (strength > 0 && mouse != nil)
+        lensStrength = strength < 0.005 ? 0 : strength
+        if changed {
+            lensUniform.vectorFloat4Value = vector_float4(Float(lensCenter.x), Float(lensCenter.y),
+                                                          Float(lensStrength), Float(Tuning.lensRadius))
+        }
+        return lensStrength > 0
+    }
+
     // MARK: - Shader
 
     /// u_texture is the sky, u_sky its size in texels; u_galaxy the galaxy
     /// face-on, u_shape its radius (points), flatness and the cosine and sine
-    /// of its slant; u_g its centre (points) and the cosine and sine of its turn.
+    /// of its slant; u_g its centre (points) and the cosine and sine of its turn;
+    /// u_lens the lens's centre (points), strength and reach (points).
     private static let shaderSource = """
     #define PIXEL \(Double(Tuning.pixel))
     // Frequencies are multiples of W = 2π/120, so the twinkling loops when u_t wraps.
@@ -143,7 +190,16 @@ final class SpaceTheme: Theme {
     float hash(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
 
     void main() {
-        vec2 cell = floor(v_tex_coord * u_size / PIXEL);
+        // The lens swirls and magnifies what lies near its centre; it works
+        // on whole art pixels, so the bent sky stays in crisp blocks.
+        vec2 q = (floor(v_tex_coord * u_size / PIXEL) + 0.5) * PIXEL;
+        vec2 d = q - u_lens.xy;
+        float dist = length(d);
+        float k = u_lens.z * clamp(1.0 - dist / u_lens.w, 0.0, 1.0);
+        k *= k;
+        float c = cos(k * 1.8), s = sin(k * 1.8);
+        d = vec2(c * d.x - s * d.y, s * d.x + c * d.y) * (1.0 - 0.5 * k);
+        vec2 cell = floor((u_lens.xy + d) / PIXEL);
         vec3 color = texture2D(u_texture, (cell + 0.5) / u_sky).rgb;
 
         // Stars brighter than the sky twinkle, each at its own pace, in three steps.
@@ -162,6 +218,11 @@ final class SpaceTheme: Theme {
         float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
         vec4 disc = texture2D(u_galaxy, clamp(uv, 0.0, 1.0));
         color = mix(color, disc.rgb, step(0.5, disc.a) * inside);
+
+        // A ring of bent light and a small dark heart, as strong as the lens.
+        float ring = step(abs(dist - u_lens.w * 0.32), PIXEL * 0.6);
+        color = mix(color, vec3(0.80, 0.72, 1.0), ring * u_lens.z * 0.45);
+        color *= 1.0 - step(dist, u_lens.w * 0.08) * u_lens.z * 0.85;
 
         gl_FragColor = vec4(color, 1.0);
     }
