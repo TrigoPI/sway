@@ -102,7 +102,7 @@ macOS 14+, universal (arm64 + x86_64).
     - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconMushrooms.swift` — the
       Forest theme's sprites, drawn once and packed in one atlas: fireflies
       and glowing moths that drift, keep clear of the icons and scatter from
-      a moving mouse, and glowing mushrooms at the foot of each icon (seeded
+      a moving mouse, and glowing mushrooms around each icon (seeded
       by its frame), glowing by swapping textures.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case

@@ -7,7 +7,7 @@ import simd
 /// flowers, glowing specks in the grass. The leaves sway in a breeze and part
 /// around a moving mouse; glowing things twinkle. Fireflies and glowing
 /// moths drift over it all, keeping clear of the icons and scattering from
-/// the mouse, and glowing mushrooms grow at the foot of each icon.
+/// the mouse, and glowing mushrooms grow around each icon.
 ///
 /// The backdrop is one full-screen sprite with a fragment shader. Its two
 /// layers are drawn once at one texel per art pixel (`ForestBackdrop`): the

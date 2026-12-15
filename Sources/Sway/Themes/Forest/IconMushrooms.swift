@@ -1,8 +1,8 @@
 import AppKit
 import SpriteKit
 
-/// A few glowing mushrooms at the foot of each icon in the Forest theme, by
-/// its lower corners, each glowing up and dimming at its own slow pace.
+/// A ring of glowing mushrooms around each icon in the Forest theme, each
+/// glowing up and dimming at its own slow pace.
 ///
 /// Where they go and how they look come from a seed taken from the icon's
 /// frame, so an icon keeps its mushrooms until it moves; they are laid out
@@ -12,9 +12,12 @@ import SpriteKit
 final class IconMushrooms {
     enum Tuning {
         static let seed: UInt64 = 0x3_0057
-        static let perIcon = 2...4
-        /// How far past an icon area's side a mushroom may stand, in points.
-        static let reach: CGFloat = 16
+        static let perIcon = 7...10
+        /// Gap between the icon area and the ring, in points, sideways and
+        /// up and down.
+        static let clearance = CGSize(width: 8, height: 4)
+        /// How far a mushroom strays outwards from its place on the ring, in points.
+        static let jitter: CGFloat = 6
         /// Seconds per glow, and the share of it spent dim.
         static let period: ClosedRange<CGFloat> = 4...9
         static let dimShare: CGFloat = 0.35
@@ -46,17 +49,28 @@ final class IconMushrooms {
         mushrooms.removeAll()
         for rect in obstacles {
             var random = SeededRandom(seed: Tuning.seed, frame: rect)
-            // One side gets a cluster, the other maybe one or none.
-            let main: CGFloat = Bool.random(using: &random) ? -1 : 1
-            for index in 0..<Int.random(in: Tuning.perIcon, using: &random) {
-                let side = index == 0 || index % 2 == 1 ? main : -main
-                let corner = side < 0 ? rect.minX : rect.maxX
-                let x = corner + side * CGFloat.random(in: -Tuning.reach * 0.5...Tuning.reach, using: &random)
-                let y = rect.minY + CGFloat.random(in: -6...10, using: &random)
+            let count = Int.random(in: Tuning.perIcon, using: &random)
+            let start = CGFloat.random(in: 0..<(2 * .pi), using: &random)
+            let radii = CGSize(width: rect.width / 2 + Tuning.clearance.width,
+                               height: rect.height / 2 + Tuning.clearance.height)
+            for index in 0..<count {
+                // Evenly round the ring, each a little off its place.
+                let angle = start + CGFloat(index) / CGFloat(count) * 2 * .pi
+                    + .random(in: -0.25...0.25, using: &random)
+                let along = CGPoint(x: rect.midX + cos(angle) * radii.width,
+                                    y: rect.midY + sin(angle) * radii.height)
                 let look = Int.random(in: 0..<art.mushrooms.count, using: &random)
                 let node = SKSpriteNode(texture: art.mushrooms[look].lit)
                 node.anchorPoint = CGPoint(x: 0.5, y: 0)
                 node.setScale(pixel)
+                // Out from the icon: below it, the whole mushroom stands under
+                // the ring; beside it, it straddles it.
+                let tall = node.size.height
+                let wide = node.size.width / 2
+                // Strays only outwards, so it never covers the icon.
+                let out = CGFloat.random(in: 0...Tuning.jitter, using: &random)
+                let x = along.x + cos(angle) * (wide + out)
+                let y = along.y - tall * (0.5 - 0.5 * sin(angle)) + sin(angle) * out * 0.5
                 if Bool.random(using: &random) { node.xScale = -pixel }
                 // On the art grid: the texture's middle column on a cell's centre.
                 node.position = CGPoint(x: (floor(x / pixel) + 0.5) * pixel, y: floor(y / pixel) * pixel)
