@@ -65,13 +65,15 @@ macOS 14+, universal (arm64 + x86_64).
     - `Pond/PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
       pond's stems under the water (drawn once into the water's texture), its
       koi (a `FishSchool.Look`), its floating pads and leaves (springs to
-      resting places kept clear of the icons), and its reeds (a fixed breeze,
-      a spring for the mouse, a clump under an icon fades out).
+      resting places kept clear of the icons), and its reeds (a clump under an
+      icon fades out).
+    - `Pond/SwayingBlade.swift` — the sway reeds and tufts share: one sprite
+      turning about its foot, a fixed breeze and a spring for the mouse that
+      stops integrating at rest, tuned per kind by a `SwayingBlade.Tuning`.
     - `Pond/IconTufts.swift` — the pond's grass tufts and floating leaves around
       each icon, placed from a seed taken from the icon's frame and laid out
-      again only when icons move; each tuft is one sprite turning about its
-      foot (a fixed breeze, a spring for the mouse), its textures packed in
-      one atlas so they draw in one pass.
+      again only when icons move; each tuft is a `SwayingBlade`, its textures
+      packed in one atlas so they draw in one pass.
     - `Space/SpaceTheme.swift` + `SpaceSky.swift` — deep space in pixel art. The sky
       and the galaxy (face-on) are drawn once at one texel per art pixel in an
       exact palette (`PixelCanvas`, in `Shared/`); one full-screen shader tilts, turns and
