@@ -3,8 +3,8 @@ import SpriteKit
 import simd
 
 /// A koi pond in pixel art, seen in three-quarter view: dark water with
-/// reddish stems under it, koi, lily pads and a clump of reeds; the mouse
-/// leaves ripples behind it.
+/// reddish stems under it, koi, lily pads and a clump of reeds, grass and
+/// leaves around the icons; the mouse leaves ripples behind it.
 ///
 /// The water lies on a plane seen at a slant, squashed vertically by
 /// `Perspective.squash`: a ring on the water shows as an ellipse, a koi swimming
@@ -115,6 +115,7 @@ final class PondTheme: Theme {
     private let school = FishSchool(look: .koi)
     private let pads = LilyPads()
     private let reeds = ReedBed()
+    private let tufts = IconTufts()
     private var obstacles: [CGRect] = []
     /// The icon areas on the plane.
     private var planeObstacles: [CGRect] = []
@@ -164,6 +165,7 @@ final class PondTheme: Theme {
                      zPosition: 0)
         pads.build(in: content, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
         reeds.build(in: content, size: size, zPosition: Layer.reeds)
+        tufts.build(in: content, size: size, tuftZ: Layer.reeds, leafZ: Layer.floaters)
         updateRenderFrame()
     }
 
@@ -178,6 +180,7 @@ final class PondTheme: Theme {
             koiFields = planeObstacles.map { ObstacleField(rect: $0, margin: Tuning.koiMargin) }
             pads.layOut(planeObstacles)
             reeds.layOut(obstacles)
+            tufts.layOut(obstacles)
         }
         let planeMouse = mouse.map(Perspective.toPlane)
         followMouse(planeMouse, dt: dt, time: time)
@@ -194,8 +197,9 @@ final class PondTheme: Theme {
         let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: koiFields)
         let padsMove = pads.update(dt: dt, time: time, mouse: planeMouse, obstacles: planeObstacles)
         let reedsMove = reeds.update(dt: dt, time: time, mouse: mouse)
+        let tuftsMove = tufts.update(dt: dt, time: time, mouse: mouse)
         updateRenderFrame()
-        return isActive || koiFlee || padsMove || reedsMove
+        return isActive || koiFlee || padsMove || reedsMove || tuftsMove
     }
 
     /// Hands the pixel shader the frame it renders and the size of its texels,

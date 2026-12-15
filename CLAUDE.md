@@ -55,6 +55,11 @@ macOS 14+, universal (arm64 + x86_64).
     koi (a `FishSchool.Look`), its floating pads and leaves (springs to
     resting places kept clear of the icons), and its reeds (a fixed breeze,
     a spring for the mouse, a clump under an icon fades out).
+  - `IconTufts.swift` — the pond's grass tufts and floating leaves around
+    each icon, placed from a seed taken from the icon's frame and laid out
+    again only when icons move; each tuft is one sprite turning about its
+    foot (a fixed breeze, a spring for the mouse), its textures packed in
+    one atlas so they draw in one pass.
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
