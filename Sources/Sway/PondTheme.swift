@@ -71,6 +71,8 @@ final class PondTheme: Theme {
         static let plane: CGFloat = 1
         /// Leaves and lily pads float over the koi.
         static let floaters: CGFloat = 4
+        /// Reeds stand out of the water, over everything floating.
+        static let reeds: CGFloat = 5
     }
 
     private let pixelator = SKEffectNode()
@@ -88,6 +90,7 @@ final class PondTheme: Theme {
     private let plane = SKNode()
     private let school = FishSchool(look: .koi)
     private let pads = LilyPads()
+    private let reeds = ReedBed()
     private var obstacles: [CGRect] = []
     /// The icon areas on the plane.
     private var planeObstacles: [CGRect] = []
@@ -126,6 +129,7 @@ final class PondTheme: Theme {
         school.build(in: plane, size: CGSize(width: size.width, height: size.height / Perspective.squash),
                      zPosition: 0)
         pads.build(in: pixelator, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
+        reeds.build(in: pixelator, size: size, zPosition: Layer.reeds)
         updateRenderFrame()
     }
 
@@ -139,6 +143,7 @@ final class PondTheme: Theme {
             planeObstacles = obstacles.map(Perspective.toPlane)
             koiFields = planeObstacles.map { ObstacleField(rect: $0, margin: Tuning.koiMargin) }
             pads.layOut(planeObstacles)
+            reeds.layOut(obstacles)
         }
         let planeMouse = mouse.map(Perspective.toPlane)
         followMouse(planeMouse, dt: dt, time: time)
@@ -154,8 +159,9 @@ final class PondTheme: Theme {
         writeRipples()
         let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: koiFields)
         let padsMove = pads.update(dt: dt, time: time, mouse: planeMouse, obstacles: planeObstacles)
+        let reedsMove = reeds.update(dt: dt, time: time, mouse: mouse)
         updateRenderFrame()
-        return isActive || koiFlee || padsMove
+        return isActive || koiFlee || padsMove || reedsMove
     }
 
     /// Hands the pixel shader the frame it renders, when it changes.
