@@ -4,7 +4,8 @@ import SpriteKit
 /// The Forest theme's glowing plants: bluebells, lanterns, fiddleheads and
 /// buds standing in the grass along the bottom of the wood, swaying in the
 /// breeze and bending away from the mouse. Each casts a pool of light, which
-/// flares when the mouse brushes the plant and dims again.
+/// flares when the mouse brushes the plant and dims again, and a brushed
+/// plant shakes off a few motes of glowing dust that drift up and fade.
 ///
 /// A plant does not turn: its stem is drawn bent, one frame per art pixel
 /// its tip leans, so it bends on the grid and stays crisp. The bend comes
@@ -34,6 +35,9 @@ final class GlowingPlants {
         static let iconMargin: CGFloat = 8
         /// How fast a plant fades in or out, per second.
         static let fadeRate: CGFloat = 2
+        /// Motes a brushed plant shakes off, and the least time between two puffs, in seconds.
+        static let motesPerPuff = 3
+        static let puffInterval: CGFloat = 0.35
     }
 
     private struct Plant {
@@ -48,10 +52,12 @@ final class GlowingPlants {
         var flare: CGFloat = 0
         var alpha: CGFloat = 1
         var hidden = false
+        var lastPuff: CGFloat = -.infinity
     }
 
     private var plants: [Plant] = []
     private var pixel: CGFloat = 4
+    private let dust = FairyDust()
 
     func build(in parent: SKNode, size: CGSize, pixel: CGFloat, zPosition: CGFloat) {
         self.pixel = pixel
@@ -60,6 +66,8 @@ final class GlowingPlants {
             (0..<Tuning.variants).map { _ in Variant(species: species, random: &random) }
         }
         Variant.pack(variants)
+        // Over the plants and their light.
+        dust.build(in: parent, pixel: pixel, zPosition: zPosition + 0.45)
 
         let count = Int(size.width / 100 * Tuning.density)
         for _ in 0..<count {
@@ -132,6 +140,13 @@ final class GlowingPlants {
 
             if abs(plant.blade.speed) > Tuning.brush {
                 plant.flare = 1
+                if time - plant.lastPuff > Tuning.puffInterval {
+                    plant.lastPuff = time
+                    let glow = plant.halo.position
+                    let from = CGPoint(x: plant.node.position.x + glow.x * plant.side * pixel,
+                                       y: plant.node.position.y + glow.y * pixel)
+                    dust.puff(at: from, tint: variant.species.tint, count: Tuning.motesPerPuff)
+                }
             } else if plant.flare > 0 {
                 plant.flare = max(plant.flare - Tuning.dimming * dt, 0)
             }
@@ -139,7 +154,8 @@ final class GlowingPlants {
             if abs(light - plant.halo.alpha) >= 0.02 { plant.halo.alpha = light }
             plants[index] = plant
         }
-        return isActive
+        // Drifting dust only lives a moment after the mouse, so it may keep the full rate.
+        return dust.update(dt: dt, time: time) || isActive
     }
 
     private func fade(_ plant: inout Plant, dt: CGFloat) {
@@ -163,6 +179,8 @@ private struct Species {
     let stem: Pixel
     let leaf: Pixel, leafLight: Pixel
     let light: Pixel, base: Pixel, dark: Pixel
+    /// Its place in `all`.
+    var tint: Int { Self.all.firstIndex { $0.crown == crown }! }
 
     static let all = [
         Species(crown: .bells, heights: 18...27, stem: Pixel(0x2C6A3A), leaf: Pixel(0x3B8A40),
@@ -309,5 +327,122 @@ private final class Variant {
                 if let color { canvas.set(x + column - line.count / 2, y + index, color) }
             }
         }
+    }
+}
+
+// MARK: - Dust
+
+/// Glowing motes shaken off a brushed plant: they drift up, wobbling, and
+/// dwindle from a sparkle to a speck before they go out. A small pool of
+/// sprites, hidden while unused; the oldest mote is reused when all are out.
+private final class FairyDust {
+    enum Tuning {
+        static let pool = 48
+        static let life: ClosedRange<CGFloat> = 1.2...2.2
+        static let rise: ClosedRange<CGFloat> = 22...48
+        static let spread: CGFloat = 26
+        /// Brightnesses, from a speck to a sparkle.
+        static let levels = 3
+    }
+
+    private struct Mote {
+        let node: SKSpriteNode
+        var position = CGPoint.zero
+        var velocity = CGVector.zero
+        var age: CGFloat = 0
+        var life: CGFloat = 0
+        var tint = 0
+        var level = -1
+        var wobble: CGFloat = 0
+        var alive = false
+    }
+
+    private var motes: [Mote] = []
+    /// `textures[tint][level]`.
+    private var textures: [[SKTexture]] = []
+    private var random = SeededRandom(seed: 0xD057)
+    private var next = 0
+
+    func build(in parent: SKNode, pixel: CGFloat, zPosition: CGFloat) {
+        var images: [String: CGImage] = [:]
+        for (tint, species) in Species.all.enumerated() {
+            for level in 0..<Tuning.levels {
+                images["mote\(tint)-\(level)"] = Self.mote(level: level, species: species).image()
+            }
+        }
+        let packed = Bitmap.atlas(images, filtering: .nearest)
+        textures = Species.all.indices.map { tint in (0..<Tuning.levels).map { packed["mote\(tint)-\($0)"]! } }
+        for _ in 0..<Tuning.pool {
+            let node = SKSpriteNode(texture: textures[0][0])
+            node.setScale(pixel)
+            node.blendMode = .add
+            node.zPosition = zPosition
+            node.isHidden = true
+            parent.addChild(node)
+            motes.append(Mote(node: node))
+        }
+    }
+
+    func puff(at point: CGPoint, tint: Int, count: Int) {
+        for _ in 0..<count {
+            var mote = motes[next]
+            next = (next + 1) % motes.count
+            mote.position = CGPoint(x: point.x + .random(in: -6...6, using: &random),
+                                    y: point.y + .random(in: -4...4, using: &random))
+            mote.velocity = CGVector(dx: .random(in: -Tuning.spread...Tuning.spread, using: &random),
+                                     dy: .random(in: Tuning.rise, using: &random))
+            mote.age = 0
+            mote.life = .random(in: Tuning.life, using: &random)
+            mote.wobble = .random(in: 0...(2 * .pi), using: &random)
+            mote.tint = tint
+            mote.level = -1
+            mote.alive = true
+            mote.node.position = mote.position
+            mote.node.isHidden = false
+            motes[(next + motes.count - 1) % motes.count] = mote
+        }
+    }
+
+    /// - Returns: whether a mote is still drifting.
+    func update(dt: CGFloat, time: CGFloat) -> Bool {
+        var isActive = false
+        for index in motes.indices where motes[index].alive {
+            var mote = motes[index]
+            mote.age += dt
+            if mote.age >= mote.life {
+                mote.alive = false
+                mote.node.isHidden = true
+                motes[index] = mote
+                continue
+            }
+            isActive = true
+            // Slowing as it rises, swaying side to side.
+            mote.velocity.dx *= max(1 - 1.5 * dt, 0)
+            mote.velocity.dy *= max(1 - 0.6 * dt, 0)
+            mote.position.x += (mote.velocity.dx + 10 * sin(time * 3 + mote.wobble)) * dt
+            mote.position.y += mote.velocity.dy * dt
+            let last = mote.node.position
+            if abs(mote.position.x - last.x) >= 0.25 || abs(mote.position.y - last.y) >= 0.25 {
+                mote.node.position = mote.position
+            }
+            let left = 1 - mote.age / mote.life
+            let level = min(Int(left * CGFloat(Tuning.levels + 1)), Tuning.levels - 1)
+            if level != mote.level {
+                mote.level = level
+                mote.node.texture = textures[mote.tint][level]
+            }
+            motes[index] = mote
+        }
+        return isActive
+    }
+
+    /// A speck, a brighter dot, or a small cross of light.
+    private static func mote(level: Int, species: Species) -> PixelCanvas {
+        var canvas = PixelCanvas(width: 3, height: 3)
+        canvas.set(1, 1, level == 0 ? species.base : species.light)
+        if level == 2 {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { canvas.set(1 + dx, 1 + dy, species.dark) }
+        }
+        return canvas
     }
 }
