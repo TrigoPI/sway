@@ -4,8 +4,8 @@ import SpriteKit
 /// A small moon or planet orbiting each icon in the Space theme, on an
 /// ellipse just wide enough to clear the icon area. Its look, pace and
 /// direction come from a seed taken from the icon's frame, so an icon keeps
-/// its moon between launches. The moon steps along the art grid: a node write
-/// only happens when it reaches the next art pixel.
+/// its moon between launches. The moon glides off the art grid, so it moves
+/// smoothly; a node write is skipped while it has moved under half a pixel.
 final class IconMoons {
     enum Tuning {
         static let seed: UInt64 = 0x40_0715
@@ -67,9 +67,8 @@ final class IconMoons {
             let angle = moon.phase + (moon.speed * time).truncatingRemainder(dividingBy: 2 * .pi)
             let point = CGPoint(x: moon.center.x + cos(angle) * moon.radii.width,
                                 y: moon.center.y + sin(angle) * moon.radii.height)
-            let snapped = CGPoint(x: (floor(point.x / pixel) + 0.5) * pixel,
-                                  y: (floor(point.y / pixel) + 0.5) * pixel)
-            if snapped != moon.node.position { moon.node.position = snapped }
+            let last = moon.node.position
+            if abs(point.x - last.x) >= 0.25 || abs(point.y - last.y) >= 0.25 { moon.node.position = point }
         }
     }
 }

@@ -70,8 +70,8 @@ macOS 14+, universal (arm64 + x86_64).
   - `SpaceArt.swift`, `Sparkles.swift`, `Moons.swift` — the Space theme's
     sprites, drawn once and packed in one atlas: cross-shaped sparkles that
     flare by swapping textures, shooting stars on the grid's diagonal, and a
-    moon orbiting each icon (seeded by its frame), stepping from art pixel to
-    art pixel so most frames write nothing.
+    moon orbiting each icon (seeded by its frame), gliding off the grid so it
+    moves smoothly.
 
 To add a theme: a class conforming to `Theme`, a case in `ThemeKind`. Keep its
 per-frame work as cheap as the dots (skip node writes that would not show)
