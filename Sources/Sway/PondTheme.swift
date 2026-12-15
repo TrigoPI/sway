@@ -69,6 +69,8 @@ final class PondTheme: Theme {
         static let water: CGFloat = -1
         /// The water plane's moving things: the koi.
         static let plane: CGFloat = 1
+        /// Leaves and lily pads float over the koi.
+        static let floaters: CGFloat = 4
     }
 
     private let pixelator = SKEffectNode()
@@ -85,7 +87,10 @@ final class PondTheme: Theme {
     /// The water plane: its children are laid out in plane points and seen squashed.
     private let plane = SKNode()
     private let school = FishSchool(look: .koi)
+    private let pads = LilyPads()
     private var obstacles: [CGRect] = []
+    /// The icon areas on the plane.
+    private var planeObstacles: [CGRect] = []
     private var koiFields: [ObstacleField] = []
 
     func build(in scene: SKScene) {
@@ -120,6 +125,7 @@ final class PondTheme: Theme {
         pixelator.addChild(plane)
         school.build(in: plane, size: CGSize(width: size.width, height: size.height / Perspective.squash),
                      zPosition: 0)
+        pads.build(in: pixelator, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
         updateRenderFrame()
     }
 
@@ -130,7 +136,9 @@ final class PondTheme: Theme {
 
         if obstacles != self.obstacles {
             self.obstacles = obstacles
-            koiFields = obstacles.map { ObstacleField(rect: Perspective.toPlane($0), margin: Tuning.koiMargin) }
+            planeObstacles = obstacles.map(Perspective.toPlane)
+            koiFields = planeObstacles.map { ObstacleField(rect: $0, margin: Tuning.koiMargin) }
+            pads.layOut(planeObstacles)
         }
         let planeMouse = mouse.map(Perspective.toPlane)
         followMouse(planeMouse, dt: dt, time: time)
@@ -145,8 +153,9 @@ final class PondTheme: Theme {
         }
         writeRipples()
         let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: koiFields)
+        let padsMove = pads.update(dt: dt, time: time, mouse: planeMouse, obstacles: planeObstacles)
         updateRenderFrame()
-        return isActive || koiFlee
+        return isActive || koiFlee || padsMove
     }
 
     /// Hands the pixel shader the frame it renders, when it changes.
