@@ -1,9 +1,12 @@
 import SpriteKit
 
 /// One upright sprite turning about its foot, as the pond's reeds and tufts
-/// do: a breeze on a fixed curve of time, cheap enough for the idle frame
-/// rate, and a damped spring the mouse sets off, the only thing that asks for
-/// the full rate.
+/// and the forest's glowing plants do: a breeze on a fixed curve of time,
+/// cheap enough for the idle frame rate, and a damped spring the mouse sets
+/// off, the only thing that asks for the full rate.
+///
+/// `update` turns the node; `sway` only gives the angle, for a blade drawn
+/// another way (the forest bends its plants by swapping pixel-art frames).
 struct SwayingBlade {
     /// How a kind of blade sways.
     struct Tuning {
@@ -39,9 +42,10 @@ struct SwayingBlade {
         drawn = lean
     }
 
+    /// Steps the spring and the breeze without touching the node.
     /// - Parameter mouse: the pointer in screen points.
-    /// - Returns: whether the blade moves fast enough to need the full frame rate.
-    mutating func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, tuning: Tuning) -> Bool {
+    /// - Returns: the blade's angle, and whether it moves fast enough to need the full frame rate.
+    mutating func sway(dt: CGFloat, time: CGFloat, mouse: CGPoint?, tuning: Tuning) -> (angle: CGFloat, isActive: Bool) {
         var isActive = false
         var push: CGFloat = 0
         if let mouse {
@@ -67,7 +71,14 @@ struct SwayingBlade {
         let (slow, quick) = tuning.breezePeriods
         let breeze = tuning.breeze * (sin(2 * .pi * time / slow + base.x * 0.01 + phase)
                                       + 0.4 * sin(2 * .pi * time / quick + phase * 2))
-        let angle = lean + bend + breeze
+        return (lean + bend + breeze, isActive)
+    }
+
+    /// Steps the blade and turns its node.
+    /// - Parameter mouse: the pointer in screen points.
+    /// - Returns: whether the blade moves fast enough to need the full frame rate.
+    mutating func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, tuning: Tuning) -> Bool {
+        let (angle, isActive) = sway(dt: dt, time: time, mouse: mouse, tuning: tuning)
         // Skip a write the tip would not show.
         if abs(angle - drawn) * height >= 0.5 {
             node.zRotation = angle

@@ -35,6 +35,11 @@ macOS 14+, universal (arm64 + x86_64).
     - `PixelArt.swift` — `Pixel`, `PixelCanvas` (a bitmap set one pixel at a
       time, in an exact palette), `ValueNoise` (soft cloud shapes from a seed),
       `bayer` (ordered dither) and `smoothstep`.
+    - `SwayingBlade.swift` — the sway the pond's reeds and tufts and the
+      forest's plants share: one sprite turning about its foot, a fixed
+      breeze and a spring for the mouse that stops integrating at rest, tuned
+      per kind by a `SwayingBlade.Tuning`; `sway` gives the angle alone, for a
+      blade drawn another way.
     - `MouseStir.swift` — how much a moving mouse stirs a theme: rises with
       its speed, fades once it slows (Space's lens, Forest's parting leaves).
   - `Themes/<Name>/` — one folder per theme.
@@ -71,9 +76,6 @@ macOS 14+, universal (arm64 + x86_64).
       koi (a `FishSchool.Look`), its floating pads and leaves (springs to
       resting places kept clear of the icons), and its reeds (a clump under an
       icon fades out).
-    - `Pond/SwayingBlade.swift` — the sway reeds and tufts share: one sprite
-      turning about its foot, a fixed breeze and a spring for the mouse that
-      stops integrating at rest, tuned per kind by a `SwayingBlade.Tuning`.
     - `Pond/IconTufts.swift` — the pond's grass tufts and floating leaves around
       each icon, placed from a seed taken from the icon's frame and laid out
       again only when icons move; each tuft is a `SwayingBlade`, its textures
