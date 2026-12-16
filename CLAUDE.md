@@ -156,8 +156,10 @@ macOS 14+, universal (arm64 + x86_64).
       `MeadowLightning.swift` — the weather. `Weather` is a condition plus
       wind, precipitation and cloud cover, built from Open-Meteo's WMO codes or
       forced (`SWAY_WEATHER=cond[:intensity[:wind]]` overrides everything and
-      turns fetching off). The theme blends towards a new weather over 5 s at
-      a slow cadence: the palette greys under cloud, a cover layer of clouds
+      turns fetching off; a rain or drizzle code with only a trace falling
+      under a broken sky reads as dry). The theme blends towards a new
+      weather over 5 s, a step each frame at the rate the scene already
+      runs: the palette greys under cloud, a cover layer of clouds
       thickens, `MeadowVeil` (one full-screen shader sprite, hidden when
       unused) draws rain, drizzle, snow and fog on loops of `u_t`, snow
       settles on the lawn and the crowns over minutes, the wind drives the

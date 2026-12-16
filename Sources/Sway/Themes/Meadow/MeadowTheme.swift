@@ -31,8 +31,8 @@ import simd
 /// not updated.
 ///
 /// It shows the `weather` it is given. A change fades in over
-/// `Tuning.weatherFade`, in small steps on a timer of its own (never the
-/// full frame rate): the shown weather (`MeadowWeather`) eases towards the
+/// `Tuning.weatherFade`, a step each frame at the rate the scene already
+/// runs (it never asks for the full frame rate): the shown weather (`MeadowWeather`) eases towards the
 /// new one and the palette is `adjusted(for:)` it. Clouds cover the sky as
 /// the cover grows (`MeadowClouds.deck`), greying it; rain, snow and fog
 /// are drawn in front of everything by `MeadowVeil`. Snow settles: the
@@ -66,10 +66,9 @@ final class MeadowTheme: Theme {
         static let shortestPaletteInterval: Double = 0.25
         /// A palette change smaller than this (in a channel, 0…1) is not written.
         static let paletteThreshold: Float = 0.5 / 255
-        /// Seconds a change of weather takes to fade in, and between two of
-        /// its steps.
+        /// Seconds a change of weather takes to fade in. It steps every
+        /// frame meanwhile, so the clouds roll in smoothly.
         static let weatherFade: Float = 5
-        static let weatherStep: Double = 0.25
         /// Seconds between two looks at the settled snow while only it changes.
         static let snowStep: Double = 2
         /// Seconds for snow to cover the lawn at the lightest and the
@@ -344,7 +343,7 @@ final class MeadowTheme: Theme {
     // MARK: - Weather
 
     /// Steps the shown weather towards the one given, and the settled snow,
-    /// on a timer of their own; does nothing while both are still.
+    /// the fade every frame, the snow on a timer; does nothing while both are still.
     private func followTheWeather(time: CGFloat) {
         let snowing = shown.snow > 0.01
         let settling = snowing ? snowCover < 1 : snowCover > 0
@@ -356,7 +355,9 @@ final class MeadowTheme: Theme {
         let elapsed = Float(lastWeatherTime.map { time - $0 } ?? 0)
         lastWeatherTime = time
         let fading = shown != target
-        nextWeatherStep = time + CGFloat(fading ? Tuning.weatherStep : Tuning.snowStep)
+        // A fade steps every frame, at whatever rate the scene runs; the
+        // snow alone only now and then.
+        nextWeatherStep = fading ? nil : time + CGFloat(Tuning.snowStep)
 
         if fading {
             shown = shown.approaching(target, by: elapsed / Tuning.weatherFade)
@@ -549,12 +550,15 @@ final class MeadowTheme: Theme {
         // The grey cover, where its density passes what the cover asks: in
         // patches with a few clouds, a sheet overcast. Behind the cumulus.
         vec4 deck = texture2D(u_clouds_deck, cloudCoord(pos.x, cell.y, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
-        float inside = deck.r - (1.0 - 0.78 * pow(u_weather.x, 1.5));
+        // Below a few clouds there is none; from there it grows texel by
+        // texel instead of appearing at once.
+        float inside = deck.r - mix(1.01, 1.0 - 0.78 * pow(u_weather.x, 1.5),
+                                    clamp((u_weather.x - 0.25) * 10.0, 0.0, 1.0));
         float mottle = deck.g - 0.5;
         // Thin and lit at its edges, heavier where it is thick.
         float deckTone = 3.0 - step(0.05, inside + mottle * 0.1) - step(0.2, inside + mottle * 0.35);
         vec3 deckColor = mix(cloudColor(deckTone / 3.0, cloudShade, cloudLight, cloudHighlight), sky, 0.12);
-        color = mix(color, deckColor, step(0.0, inside) * step(0.3, u_weather.x));
+        color = mix(color, deckColor, step(0.0, inside));
 
         // Far clouds, slower and hazier, then near ones.
         vec4 far = texture2D(u_clouds_far, cloudCoord(pos.x, cell.y, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
