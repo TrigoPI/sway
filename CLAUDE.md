@@ -242,6 +242,14 @@ macOS 14+, universal (arm64 + x86_64).
       child sprite per fish, additive and untinted, as bright as `night`.
       Predators never target them. They cost about a point of a core at
       night and nothing by day.
+    - `Ocean/OceanJellies.swift` — four glowing jellyfish at night on three
+      depths (two sizes, three colours), farther ones dimmer and slower.
+      Each pulses by swapping four frames (the bell squeezes, the
+      tentacles draw in): a contraction thrusts it up, then it sinks a
+      little and drifts sideways; leaving the top, it comes back from
+      below elsewhere. A pale halo rings each one. Additive and untinted,
+      as bright as `night`; hidden and not moved by day; a moving mouse
+      pushes them gently; they never ask for the full frame rate.
     - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
       alignment, cohesion), seen from the side: mostly level, wrapping
       around out of sight horizontally, kept in a band of depth. Neighbours
