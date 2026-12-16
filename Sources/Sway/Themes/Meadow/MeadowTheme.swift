@@ -80,6 +80,8 @@ final class MeadowTheme: Theme {
         /// How much faster the clouds drift per unit of wind above 0.5: a
         /// storm's (1) drive them 3.5 times as fast as a calm day's.
         static let cloudHurry: Float = 5
+        /// Seconds between two steps of a rainbow.
+        static let rainbowStep: Double = 0.25
     }
 
     /// The weather to show; a change fades in over `Tuning.weatherFade`.
@@ -145,6 +147,12 @@ final class MeadowTheme: Theme {
     private let fireflies = Fireflies(look: .meadow)
     private let birds = MeadowBirds()
     private let butterflies = MeadowButterflies()
+    private let shootingStars = MeadowShootingStars()
+    private var rainbow = MeadowRainbow()
+    /// Scene time of the rainbow's last step, and its strength as last written.
+    private var lastRainbowStep: CGFloat?
+    private var shownRainbow: Double = -1
+    private let rainbowUniform = SKUniform(name: "u_rainbow", vectorFloat4: .zero)
     private let veil = MeadowVeil()
     /// A thunderstorm's flashes; `strike` starts one now.
     let lightning = MeadowLightning()
@@ -187,7 +195,7 @@ final class MeadowTheme: Theme {
                 SKUniform(name: "u_clouds_deck", texture: clouds.deck.texture()),
                 SKUniform(name: "u_cloud_width", float: Float(clouds.width)),
                 SKUniform(name: "u_ground", float: Float(MeadowBackdrop.groundRow(height: rows))),
-                weatherUniform, mistUniform, driftUniform,
+                weatherUniform, mistUniform, driftUniform, rainbowUniform,
                 lightning.flashUniform, lightning.boltUniform,
                 skyTopUniform, skyHorizonUniform,
                 cloudShadeUniform, cloudLightUniform, cloudHighlightUniform,
@@ -204,6 +212,7 @@ final class MeadowTheme: Theme {
                      lawnTop: lawnTop, zPosition: 0)
         // High in the sky, where nothing else is drawn.
         birds.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0)
+        shootingStars.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0)
         // Over the grass and the leaves.
         butterflies.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0.6)
         // Over the grass and the leaves, which reach up to half a step.
@@ -219,11 +228,16 @@ final class MeadowTheme: Theme {
         lastWeatherTime = nil
         orb = nil
         shownOrb = nil
+        rainbow = MeadowRainbow()
+        lastRainbowStep = nil
+        shownRainbow = -1
         lookAtTheSky(writingAll: true)
         nextPaletteCheck = nil
         switch MeadowEvent.launch {
         case .birds: birds.sendFlock(wind: wind)
         case .butterflies: butterflies.arrive()
+        case .shootingStar: shootingStars.shoot()
+        case .rainbow: rainbow.appear()
         case nil: break
         }
     }
@@ -248,12 +262,15 @@ final class MeadowTheme: Theme {
         _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
         _ = birds.update(dt: dt, wind: wind)
         _ = butterflies.update(dt: dt, wind: wind)
+        // A shooting star needs the full frame rate for its moment.
+        let shooting = shootingStars.update(dt: dt)
+        followTheRainbow(time: time)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         let bending = grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
         // A flash needs the full frame rate for its half second.
         let flashing = lightning.update(time: Double(time))
         if flashing != veil.isFlashing { veil.isFlashing = flashing }
-        return bending || fleeing || flashing
+        return bending || fleeing || flashing || shooting
     }
 
     // MARK: - Clouds' drift
@@ -353,6 +370,9 @@ final class MeadowTheme: Theme {
         let sunny = min(max((sunElevation - 4) / 10, 0), 1)
         let calm = min(max((0.65 - shown.wind) / 0.2, 0), 1)
         butterflies.welcome = CGFloat(sunny) * CGFloat((1 - foul) * (1 - 0.8 * shown.gloom) * calm)
+        // Shooting stars need the stars out and a clear sky.
+        let clear = max(1 - shown.cover * 1.5, 0)
+        shootingStars.welcome = CGFloat(daylight.stars * clear * (1 - foul))
     }
 
     /// Settled snow's colour in this light, as the grass needs it: already
@@ -362,6 +382,28 @@ final class MeadowTheme: Theme {
         let luma = simd_dot(white, SIMD3(0.30, 0.59, 0.11))
         let shaded = simd_mix(white, SIMD3(repeating: luma), SIMD3(repeating: palette.desaturation)) * palette.tint
         return simd_min(simd_mix(shaded, palette.mist, SIMD3(repeating: palette.haze)), SIMD3(repeating: 1))
+    }
+
+    // MARK: - Rainbow
+
+    /// Steps the rainbow every `Tuning.rainbowStep`, and writes it when it
+    /// changed enough to show; it stands opposite the sun.
+    private func followTheRainbow(time: CGFloat) {
+        guard let last = lastRainbowStep else {
+            lastRainbowStep = time
+            return
+        }
+        guard time - last >= CGFloat(Tuning.rainbowStep) else { return }
+        lastRainbowStep = time
+        rainbow.update(dt: Double(time - last), time: Double(time), rain: shown.rain,
+                       cover: shown.cover, sunElevation: sunElevation)
+        guard abs(rainbow.strength - shownRainbow) >= 0.004 || (rainbow.strength == 0) != (shownRainbow <= 0) else { return }
+        shownRainbow = rainbow.strength
+        let sunX = orb.map { $0.disc.w < 0.5 ? $0.disc.x : Float(columns) / 2 } ?? Float(columns) / 2
+        let x = min(max(Float(columns) - sunX, Float(columns) * 0.2), Float(columns) * 0.8)
+        let ground = Float(MeadowBackdrop.groundRow(height: rows))
+        rainbowUniform.vectorFloat4Value = SIMD4(x, ground - Float(rows) * 0.12, Float(rows) * 0.62,
+                                                 Float(rainbow.strength))
     }
 
     // MARK: - Weather
@@ -442,7 +484,8 @@ final class MeadowTheme: Theme {
     /// pixels a second) and offset, then the far ones' and the cover's.
     /// u_weather: the cloud cover, the settled snow, the haze towards u_mist
     /// and the wind (its sign the way it blows); u_ground the lawn's top row.
-    /// u_flash and u_bolt: `MeadowLightning`'s.
+    /// u_flash and u_bolt: `MeadowLightning`'s. u_rainbow: the rainbow's
+    /// centre and radius in art pixels, and its strength (0 for none).
     private static let shaderSource = """
     #define PIXEL \(Double(Tuning.pixel))
     #define PERIOD \(Tuning.period)
@@ -478,6 +521,13 @@ final class MeadowTheme: Theme {
     // A scene colour for the time of day: greyed, then tinted, then hazed.
     vec3 shade(vec3 c, vec3 tint, float desaturation, vec3 mist, float haze) {
         return mix(mix(c, vec3(dot(c, LUMA)), desaturation) * tint, mist, haze);
+    }
+
+    // A rainbow's band, 0 (red, outside) to 5 (violet).
+    vec3 rainbowColor(float band) {
+        return band < 0.5 ? vec3(0.91, 0.35, 0.31) : band < 1.5 ? vec3(0.94, 0.63, 0.25)
+            : band < 2.5 ? vec3(0.95, 0.88, 0.44) : band < 3.5 ? vec3(0.49, 0.80, 0.42)
+            : band < 4.5 ? vec3(0.42, 0.66, 0.91) : vec3(0.60, 0.51, 0.85);
     }
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -572,6 +622,16 @@ final class MeadowTheme: Theme {
         float stars = u_stars * star(cell, u_t) * clamp((v - HORIZON) * 4.0, 0.0, 1.0);
         vec3 color = mix(sky, STAR_COLOR, stars);
         color = orbOver(color, cell, u_orb, u_orb_phase, u_orb_color, u_orb_halo);
+        // A rainbow after a shower, behind the clouds: six bands three art
+        // pixels wide, red outside, fading towards its feet.
+        if (u_rainbow.w > 0.0) {
+            float band = floor((u_rainbow.z - length(cell - u_rainbow.xy)) / 3.0);
+            if (band >= 0.0 && band < 6.0) {
+                float feet = clamp((v - HORIZON) * 3.0, 0.0, 1.0);
+                vec3 bow = shade(rainbowColor(band), u_tint, u_desaturation, u_mist, u_weather.z);
+                color = mix(color, bow, 0.55 * u_rainbow.w * feet);
+            }
+        }
 
         // The grey cover, where its density passes what the cover asks: in
         // patches with a few clouds, a sheet overcast. Behind the cumulus.
