@@ -86,6 +86,7 @@ final class OceanTheme: Theme {
     private var nextPaletteCheck: CGFloat?
     private var shoals: [Shoal] = []
     private var predators: OceanPredators?
+    private let kelp = OceanKelp()
     private let fishNode = SKNode()
     private weak var scene: SKScene?
     /// Time left over towards the next step, in seconds.
@@ -151,6 +152,8 @@ final class OceanTheme: Theme {
             return Shoal(school: school, sprites: sprites, frames: frames,
                          drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
         }
+        kelp.build(in: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
+                   water: { Self.water(atHeight: $0) }, timeUniform: timeUniform)
         predators = OceanPredators(textures: textures, parent: fishNode, size: size,
                                    pixel: Tuning.pixel, fishZ: Layer.fish)
         lookAtTheSun()
@@ -174,6 +177,7 @@ final class OceanTheme: Theme {
         if mouse != nil, lastMouse != nil, mouse != lastMouse { mouseMoved = true }
         lastMouse = mouse
         if dt > 0 { _ = stir.update(mouse: mouse, dt: dt) }
+        kelp.update(mouse: mouse, dt: dt)
         let mouseRadius = Tuning.mouseRadius.lowerBound
             + (Tuning.mouseRadius.upperBound - Tuning.mouseRadius.lowerBound) * Float(stir.strength)
 
@@ -203,6 +207,8 @@ final class OceanTheme: Theme {
         if steps == Tuning.maxStepsPerFrame { pending = min(pending, stepDuration) }
         // A predator crosses fast: the full frame rate keeps it smooth.
         isActive = isActive || predators?.isActive == true
+        // The kelp swings back and settles once the mouse has gone.
+        isActive = isActive || kelp.isMoving
         draw(alpha: Float(pending / stepDuration))
         pixelated.refresh()
         return isActive
@@ -282,6 +288,7 @@ final class OceanTheme: Theme {
             }
         }
         predators?.setTint(tint)
+        kelp.tintUniform.vectorFloat3Value = new.tint
     }
 
     /// Real seconds between two looks at the sun: `paletteInterval` of the

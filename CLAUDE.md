@@ -203,6 +203,18 @@ macOS 14+, universal (arm64 + x86_64).
       slant with the time of day. The place is `SWAY_LOCATION` or the city
       typed for the Meadow's weather, else fixed hours: the Ocean never asks
       Location Services and fetches nothing (`WeatherController.configure`).
+    - `Ocean/OceanKelp.swift` — kelp and sea grass growing from the bottom
+      on three layers of depth (a far forest faded behind every fish, a
+      middle one among the schools, a few short clumps in front), three
+      kinds (giant kelp, bull kelp, sea grass) varied in height, curve and
+      colour. Each layer is drawn once into one texture; its shader sways
+      rows by whole art pixels on loops of `u_t`. The mouse bends them
+      like a hand through water, never as a lens: a row of springs along
+      the screen per layer is dragged its way and pushed aside, then swings
+      back and settles; the shader bends each plant from its foot by the
+      spring under it. The CPU integrates those springs only while one
+      moves (the theme keeps the full rate until they rest). Not faded
+      under icons.
     - `Ocean/OceanFish.swift` — the Ocean's kinds of fish, one school per kind,
       each on its own layer of depth (back to front: anchovies, sardines,
       anthias, chromis, fusiliers): farther is smaller, slower and faded
