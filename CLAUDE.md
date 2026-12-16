@@ -215,6 +215,14 @@ macOS 14+, universal (arm64 + x86_64).
       spring under it. The CPU integrates those springs only while one
       moves (the theme keeps the full rate until they rest). Not faded
       under icons.
+    - `Ocean/OceanBubbles.swift` — bubbles rising from the bottom on the
+      kelp's three layers: trains puffed now and then from a few vents on
+      the floor, and lone ones from anywhere. Bigger rises faster, each
+      wobbles and swells a size near the top, and a moving mouse carries
+      them along. Drawn like the fish (rings drawn once per size and layer,
+      scaled up with `.nearest`, on device pixels, a sprite written only
+      when its device pixel or size changes), from a pool of 90 sprites (about 60 in the water at once);
+      they never ask for the full frame rate.
     - `Ocean/OceanFish.swift` — the Ocean's kinds of fish, one school per kind,
       each on its own layer of depth (back to front: anchovies, sardines,
       anthias, chromis, fusiliers): farther is smaller, slower and faded

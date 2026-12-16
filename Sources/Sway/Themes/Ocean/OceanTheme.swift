@@ -87,6 +87,7 @@ final class OceanTheme: Theme {
     private var shoals: [Shoal] = []
     private var predators: OceanPredators?
     private let kelp = OceanKelp()
+    private var bubbles: OceanBubbles?
     private let fishNode = SKNode()
     private weak var scene: SKScene?
     /// Time left over towards the next step, in seconds.
@@ -156,6 +157,8 @@ final class OceanTheme: Theme {
                    water: { Self.water(atHeight: $0) }, timeUniform: timeUniform)
         predators = OceanPredators(textures: textures, parent: fishNode, size: size,
                                    pixel: Tuning.pixel, fishZ: Layer.fish)
+        bubbles = OceanBubbles(parent: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
+                               water: { Self.water(atHeight: $0) })
         lookAtTheSun()
         draw(alpha: 1)
         pixelated.refresh()
@@ -210,6 +213,7 @@ final class OceanTheme: Theme {
         // The kelp swings back and settles once the mouse has gone.
         isActive = isActive || kelp.isMoving
         draw(alpha: Float(pending / stepDuration))
+        bubbles?.update(dt: dt, mouse: mouse, scale: Float(scene?.view?.window?.backingScaleFactor ?? 2))
         pixelated.refresh()
         return isActive
     }
@@ -288,6 +292,7 @@ final class OceanTheme: Theme {
             }
         }
         predators?.setTint(tint)
+        bubbles?.setTint(tint)
         kelp.tintUniform.vectorFloat3Value = new.tint
     }
 
