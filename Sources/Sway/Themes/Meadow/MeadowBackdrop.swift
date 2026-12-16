@@ -15,10 +15,10 @@ struct MeadowBackdrop {
     enum Tuning {
         static let seed: UInt64 = 0x3EAD_0
         /// Top of the lawn, in unit height.
-        static let ground = 0.10
+        static let ground = 0.18
         /// Where the sky's gradient starts, in unit height, behind the trees.
         /// Must match the shader.
-        static let horizon = 0.22
+        static let horizon = 0.30
     }
 
     private enum Palette {
@@ -105,7 +105,7 @@ struct MeadowBackdrop {
                 var x = back ? -typical * 0.4 : typical * .random(in: 0.2...0.9, using: &random)
                 while x < Double(width) + typical {
                     let radius = typical * .random(in: 0.85...1.15, using: &random)
-                    let y = Double(groundRow) + h * (back ? 0.24 : 0.20) * .random(in: 0.9...1.1, using: &random)
+                    let y = Double(groundRow) + h * (back ? 0.22 : 0.18) * .random(in: 0.9...1.1, using: &random)
                     let lobes = (0..<Int.random(in: 5...8, using: &random)).map { _ in
                         let angle = Double.random(in: -0.25...(.pi + 0.25), using: &random)
                         let reach = radius * .random(in: 0.45...0.65, using: &random)

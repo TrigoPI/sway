@@ -30,7 +30,7 @@ final class MeadowLightning {
         /// sky, out of the clouds' ceiling, and below the crowns' tops, which
         /// hide its foot.
         static let boltTop = 1.0
-        static let boltFoot = 0.34
+        static let boltFoot = 0.42
         /// A flash's brightness comes in steps of this, so it reads as pixel art.
         static let brightnessStep: Float = 1.0 / 6
     }
