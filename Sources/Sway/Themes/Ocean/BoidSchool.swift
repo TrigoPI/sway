@@ -3,7 +3,7 @@ import simd
 /// A school of fish simulated as boids, seen from the side: each fish steers
 /// away from its nearest neighbours when too close, lines up with them and
 /// drifts towards them, keeps within its band of depth, and flees threats
-/// (the mouse, later predators). Fright spreads from fish to fish, so a
+/// (the mouse, predators). Fright spreads from fish to fish, so a
 /// school splits in a wave rather than all at once.
 ///
 /// Built to stay cheap with hundreds of fish:

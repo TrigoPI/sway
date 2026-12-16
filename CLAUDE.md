@@ -213,11 +213,22 @@ macOS 14+, universal (arm64 + x86_64).
       whichever side is nearer, so a school flows around instead of turning
       back. Threats (the moving mouse) frighten, and fright spreads from
       fish to fish; the mouse reaches farther the faster it goes
-      (`MouseStir`), and less far on farther layers (`threatReach`). `SWAY_OCEAN_BOIDS=n` sets the number of fish in
+      (`MouseStir`), and less far on farther layers (`threatReach`); so do
+      predators. `SWAY_OCEAN_BOIDS=n` sets the number of fish in
       all, shared between the kinds, to measure: a step costs about 0.3 ms
       at 300 fish and 1 ms at 1000; at the default 380 the theme idles at
       about 6% of a core (measured only over windows with no input: a
       moving mouse keeps the full frame rate).
+    - `Ocean/OceanPredators.swift` — now and then (every 35–90 s) one larger
+      fish (a shark, a barracuda or a trevally, each between two layers of
+      depth) crosses the screen fast, homing on a fish of the nearest school
+      and lunging through it; it is a moving threat to every school, reaching
+      less far the more layers lie between. Drawn like the fish (same atlas,
+      sheared frames, device pixels), stepped with them. While one is in the
+      water the theme keeps the full frame rate (about 12–14% of a core);
+      that is most of what the predators cost, about a point on average.
+      `SWAY_OCEAN_PREDATOR=shark|barracuda|trevally|any` sends one within
+      seconds and the next every few seconds, to check them.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its

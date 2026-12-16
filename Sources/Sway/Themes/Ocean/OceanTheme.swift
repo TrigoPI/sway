@@ -64,6 +64,7 @@ final class OceanTheme: Theme {
     private let pixelated = PixelatedLayer(pixel: Tuning.pixel, bleed: Tuning.bleed)
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private var shoals: [Shoal] = []
+    private var predators: OceanPredators?
     private let fishNode = SKNode()
     private weak var scene: SKScene?
     /// Time left over towards the next step, in seconds.
@@ -101,6 +102,7 @@ final class OceanTheme: Theme {
             let middle = (kind.band.lowerBound + kind.band.upperBound) / 2
             images.merge(kind.images(water: Self.water(atHeight: middle))) { first, _ in first }
         }
+        images.merge(OceanPredators.images(water: Self.water(atHeight: 0.5))) { first, _ in first }
         let textures = Bitmap.atlas(images, filtering: .nearest)
         let shareSum = kinds.reduce(0) { $0 + $1.share }
         shoals = kinds.enumerated().map { layer, kind in
@@ -128,6 +130,8 @@ final class OceanTheme: Theme {
             return Shoal(school: school, sprites: sprites, frames: frames,
                          drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
         }
+        predators = OceanPredators(textures: textures, parent: fishNode, size: size,
+                                   pixel: Tuning.pixel, fishZ: Layer.fish)
         draw(alpha: 1)
         pixelated.refresh()
     }
@@ -162,15 +166,20 @@ final class OceanTheme: Theme {
             }
             mouseMoved = false
             simulatedTime += Float(stepDuration)
-            for shoal in shoals {
+            predators?.step(dt: Float(stepDuration), time: simulatedTime, schools: shoals.map(\.school))
+            for (layer, shoal) in shoals.enumerated() {
+                var shoalThreats = threats
+                if let predator = predators?.threat(forLayer: layer) { shoalThreats.append(predator) }
                 let frightened = shoal.school.step(dt: Float(stepDuration), time: simulatedTime,
-                                                   threats: threats, obstacles: self.obstacles)
+                                                   threats: shoalThreats, obstacles: self.obstacles)
                 isActive = isActive || frightened
             }
             pending -= stepDuration
             steps += 1
         }
         if steps == Tuning.maxStepsPerFrame { pending = min(pending, stepDuration) }
+        // A predator crosses fast: the full frame rate keeps it smooth.
+        isActive = isActive || predators?.isActive == true
         draw(alpha: Float(pending / stepDuration))
         pixelated.refresh()
         return isActive
@@ -181,6 +190,7 @@ final class OceanTheme: Theme {
     /// or dive; a sprite is only written when one of those changes.
     private func draw(alpha: Float) {
         let scale = Float(scene?.view?.window?.backingScaleFactor ?? 2)
+        predators?.draw(alpha: alpha, scale: scale)
         let maxTilt = Float(OceanFish.maxTilt)
         for layer in shoals.indices {
             let school = shoals[layer].school
