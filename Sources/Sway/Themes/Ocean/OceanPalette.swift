@@ -68,16 +68,17 @@ struct OceanPalette: Equatable {
 
         /// From the lowest elevation up.
         static let all: [Key] = [
-            // Night: dark, cold water and a faint shaft of moonlight.
+            // Night: moonlit navy water, still lighter near the top, and a
+            // faint shaft of moonlight.
             Key(elevation: -12, palette: OceanPalette(
-                shallow: SIMD3(0.04, 0.10, 0.19), middle: SIMD3(0.02, 0.05, 0.11),
-                deep: SIMD3(0.005, 0.015, 0.045),
-                rays: SIMD4(0.45, 0.58, 0.80, 0.25),
+                shallow: SIMD3(0.065, 0.15, 0.27), middle: SIMD3(0.032, 0.08, 0.17),
+                deep: SIMD3(0.012, 0.032, 0.08),
+                rays: SIMD4(0.45, 0.58, 0.80, 0.30),
                 tint: SIMD3(0.32, 0.40, 0.58), night: 1)),
             // The blue hour.
             Key(elevation: -5, palette: OceanPalette(
-                shallow: SIMD3(0.07, 0.19, 0.32), middle: SIMD3(0.03, 0.10, 0.20),
-                deep: SIMD3(0.01, 0.03, 0.08),
+                shallow: SIMD3(0.09, 0.22, 0.35), middle: SIMD3(0.045, 0.12, 0.23),
+                deep: SIMD3(0.017, 0.045, 0.11),
                 rays: SIMD4(0.50, 0.62, 0.85, 0.15),
                 tint: SIMD3(0.52, 0.60, 0.78), night: 0.8)),
             // The low sun of dawn and dusk: warmer, rays golden.
