@@ -4,7 +4,9 @@ import SpriteKit
 /// Fireflies drifting and blinking, each at its own pace, and optionally a
 /// few glowing moths flapping slowly. They wander on slow curves over the
 /// area their `Look` gives, keep clear of the icons and of that area's edges,
-/// and scatter from a moving mouse.
+/// and scatter from a moving mouse. `setIntensity` lets a theme bring them
+/// out at nightfall: a share of them comes out, dimmed, and none costs
+/// anything.
 ///
 /// Drifting is slow enough for the idle frame rate; only fliers fleeing the
 /// mouse ask for the full rate. A mouse at rest frightens nothing, so a
@@ -28,6 +30,9 @@ final class Fireflies {
         let lowness: CGFloat
         /// Distance from the area's edge at which a flier turns back.
         let edgeMargin: CGFloat
+        /// How they are drawn over the scene: `.add` makes their light add
+        /// to whatever lies behind, so it glows however dark that is.
+        var blendMode: SKBlendMode = .alpha
 
         /// The Forest's: all over the screen, mostly in the lower part of the
         /// wood, near the flowers, with moths.
@@ -73,6 +78,8 @@ final class Fireflies {
         /// The texture shown: a firefly's brightness, or a moth's wing.
         var frame = -1
         var facing: CGFloat = 1
+        /// The intensity from which it is out, so a dimmer night shows fewer.
+        let threshold: CGFloat
     }
 
     private let look: Look
@@ -84,6 +91,7 @@ final class Fireflies {
     private var pixel: CGFloat = 4
     private var fields: [ObstacleField] = []
     private var lastMouse: CGPoint?
+    private var intensity: CGFloat = 1
 
     init(look: Look) {
         self.look = look
@@ -110,6 +118,7 @@ final class Fireflies {
             let tint = moths.isEmpty ? 0 : Int.random(in: 0..<moths.count, using: &random)
             let node = SKSpriteNode(texture: isMoth ? moths[tint][0] : fireflies[0])
             node.setScale(pixel)
+            node.blendMode = look.blendMode
             // Moths over fireflies.
             node.zPosition = isMoth ? 1 : 0
             layer.addChild(node)
@@ -122,7 +131,10 @@ final class Fireflies {
                 wanderPhase: .random(in: 0...100, using: &random), position: position,
                 heading: .random(in: 0..<(2 * .pi), using: &random),
                 period: isMoth ? 1 / Tuning.flapRate : .random(in: Tuning.blinkPeriod, using: &random),
-                phase: .random(in: 0...1, using: &random), tint: tint
+                phase: .random(in: 0...1, using: &random), tint: tint,
+                // Spread evenly over 0..<1 whatever the count, without
+                // drawing from `random`, so the fliers stay where they were.
+                threshold: (CGFloat(index) * 0.618034).truncatingRemainder(dividingBy: 1)
             ))
             node.position = position
         }
@@ -133,13 +145,30 @@ final class Fireflies {
         fields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.iconMargin) }
     }
 
+    /// Brings the fliers out or sends them away, 0 (none) to 1 (all of them,
+    /// the default): at 0.5 about half of them fly, at half their brightness.
+    /// Those that are not out are hidden and not moved, so at 0 they cost
+    /// nothing. Meant to change now and then, not every frame.
+    func setIntensity(_ value: CGFloat) {
+        let value = min(max(value, 0), 1)
+        guard value != intensity else { return }
+        intensity = value
+        layer.isHidden = value == 0
+        layer.alpha = value
+        for one in fliers {
+            let isOut = one.threshold < value
+            if one.node.isHidden == isOut { one.node.isHidden = !isOut }
+        }
+    }
+
     /// - Parameter mouse: the pointer in screen points.
     /// - Returns: whether a flier is fleeing, so it moves at the full frame rate.
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?) -> Bool {
         let mouseMoves = mouse != nil && lastMouse != nil && mouse != lastMouse
         lastMouse = mouse
+        guard intensity > 0 else { return false }
         var isActive = false
-        for index in fliers.indices {
+        for index in fliers.indices where fliers[index].threshold < intensity {
             var one = fliers[index]
             // Wander: the heading drifts on two slow curves.
             let wander = 0.7 * sin(time * 0.29 + one.wanderPhase) + 0.5 * sin(time * 0.83 + one.wanderPhase * 1.7)
@@ -221,6 +250,15 @@ final class Fireflies {
     }
 
     // MARK: - Drawing
+
+    /// A firefly's textures, from nearly out to its brightest, packed in an
+    /// atlas of their own, for a theme that has no atlas to put them in.
+    static func textures() -> [SKTexture] {
+        var images: [String: CGImage] = [:]
+        for level in 0..<levels { images["firefly\(level)"] = drawing(level: level).image() }
+        let packed = Bitmap.atlas(images, filtering: .nearest)
+        return (0..<levels).map { packed["firefly\($0)"]! }
+    }
 
     /// Firefly brightnesses, from nearly out to a bright cross.
     static let levels = 4

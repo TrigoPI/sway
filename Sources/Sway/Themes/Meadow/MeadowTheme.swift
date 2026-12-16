@@ -24,7 +24,10 @@ import simd
 ///
 /// Over the lawn stand tufts of grass (`MeadowGrass`), leaning in the wind
 /// (`MeadowWind`, which the theme owns) and brushed aside by a moving mouse,
-/// and leaves fall from the crowns on the wind (`MeadowLeaves`).
+/// and leaves fall from the crowns on the wind (`MeadowLeaves`). At night
+/// fireflies drift low over the lawn (`Fireflies`, `Fireflies.Look.meadow`),
+/// coming out at dusk on the palette's cadence; by day they are hidden and
+/// not updated.
 final class MeadowTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
@@ -74,6 +77,7 @@ final class MeadowTheme: Theme {
     var wind = MeadowWind()
     private let grass = MeadowGrass()
     private let leaves = MeadowLeaves()
+    private let fireflies = Fireflies(look: .meadow)
     private var obstacles: [CGRect] = []
 
     func build(in scene: SKScene) {
@@ -110,6 +114,9 @@ final class MeadowTheme: Theme {
         grass.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, zPosition: 0)
         leaves.build(in: scene, size: size, pixel: Tuning.pixel, canopy: backdrop.canopy,
                      lawnTop: lawnTop, zPosition: 0)
+        // Over the grass and the leaves, which reach up to half a step.
+        fireflies.build(in: scene, size: size, fireflies: Fireflies.textures(), moths: [],
+                        pixel: Tuning.pixel, zPosition: 1)
         orb = nil
         lookAtTheSky(writingAll: true)
         nextPaletteCheck = nil
@@ -123,11 +130,14 @@ final class MeadowTheme: Theme {
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             grass.layOut(obstacles)
+            fireflies.layOut(obstacles)
         }
         wind.advance(dt: dt)
         // Leaves only drift: they never ask for the full frame rate.
         _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
-        return grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
+        let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
+        let bending = grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
+        return bending || fleeing
     }
 
     // MARK: - Time of day
@@ -179,6 +189,8 @@ final class MeadowTheme: Theme {
                            blue: CGFloat(sprites.z), alpha: 1)
         grass.tint(tint)
         leaves.tint(tint)
+        // Fireflies glow: never tinted, only brought out.
+        fireflies.setIntensity(CGFloat(palette.fireflies))
     }
 
     private func apply(_ orb: MeadowOrb) {

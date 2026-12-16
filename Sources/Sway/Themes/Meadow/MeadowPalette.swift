@@ -61,6 +61,12 @@ struct MeadowPalette: Equatable {
         )
     }
 
+    /// How many fireflies are out and how bright, 0 (none, by day) to 1:
+    /// they come out with the first stars, ahead of them.
+    var fireflies: Float {
+        min(stars * 1.6, 1)
+    }
+
     /// What the sprites (the grass, the falling leaves) are multiplied by:
     /// a multiply cannot grey them, so this is the one that turns the lawn's
     /// green into what `desaturation` and `tint` make of it; near enough for
