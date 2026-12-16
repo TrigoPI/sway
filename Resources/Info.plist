@@ -24,5 +24,9 @@
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>Sway reads the position of your desktop icons from Finder so the wallpaper can react to them.</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Sway uses your approximate location to show your local weather and sunrise/sunset in the Meadow theme.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Sway uses your approximate location to show your local weather and sunrise/sunset in the Meadow theme.</string>
 </dict>
 </plist>

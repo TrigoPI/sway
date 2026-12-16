@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             windows.forEach { self.weather.configure($0.scene.theme) }
         }
+        weather.onLocationDenied = { [weak self] in
+            // Once the alert asking for permission has gone.
+            DispatchQueue.main.async { self?.askForLocation() }
+        }
         rebuildWindows()
 
         iconTracker.onChange = { [weak self] frames in
@@ -113,6 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         auto.target = self
         auto.state = weather.choice == .auto ? .on : .off
         menu.addItem(auto)
+        if weather.choice == .auto, let detail = weather.autoDetail {
+            let line = NSMenuItem(title: detail, action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            line.indentationLevel = 1
+            menu.addItem(line)
+        }
 
         menu.addItem(.separator())
         for condition in Weather.Condition.allCases {
@@ -121,6 +131,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.representedObject = condition.rawValue
             item.state = weather.choice == .forced(condition) ? .on : .off
             menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+        let location = NSMenuItem(title: weather.locationTitle, action: nil, keyEquivalent: "")
+        location.isEnabled = false
+        menu.addItem(location)
+        let set = NSMenuItem(title: "Set Location…", action: #selector(setLocation(_:)), keyEquivalent: "")
+        set.target = self
+        menu.addItem(set)
+        if weather.place != nil {
+            let mine = NSMenuItem(title: "Use My Location", action: #selector(useMyLocation(_:)), keyEquivalent: "")
+            mine.target = self
+            menu.addItem(mine)
+        }
+    }
+
+    @objc private func setLocation(_ sender: NSMenuItem) {
+        askForLocation()
+    }
+
+    @objc private func useMyLocation(_ sender: NSMenuItem) {
+        weather.place = nil
+    }
+
+    /// Asks the user for a city, and looks it up.
+    private func askForLocation(message: String? = nil) {
+        // A menu bar app is not active: bring the alert to the front.
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "Set Location"
+        alert.informativeText = message
+            ?? "Type a city: the Meadow theme shows its weather, sunrise and sunset."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "City"
+        field.stringValue = weather.place?.name ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Set")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        OpenMeteo.findPlace(named: name) { [weak self] result in
+            switch result {
+            case .success(let place):
+                self?.weather.place = place
+            case .failure(OpenMeteo.Failure.notFound):
+                self?.askForLocation(message: "No place called “\(name)” was found. Try another spelling, or a larger city nearby.")
+            case .failure:
+                self?.askForLocation(message: "“\(name)” could not be looked up. Check the connection and try again.")
+            }
         }
     }
 
