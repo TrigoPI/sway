@@ -42,6 +42,15 @@ final class OceanTheme: Theme {
         static let stir = MouseStir.Tuning(fullSpeed: 1200, rise: 10, fade: 1.5)
         /// How far beyond an icon area fish keep away, in points.
         static let iconMargin: CGFloat = 20
+        /// Seconds of the clock between two looks at the sun, and the
+        /// shortest real wait however fast `SWAY_TIME_SPEED` runs it.
+        static let paletteInterval: Double = 30
+        static let shortestPaletteInterval: Double = 0.25
+        /// A palette change smaller than this (in a channel, 0…1) is not written.
+        static let paletteThreshold: Float = 0.5 / 255
+        /// How far the rays slant at sunrise and sunset, in points across per
+        /// point down; they hang straight down at noon.
+        static let raySlant: Float = 0.45
     }
 
     /// Drawing order: the water inside the pixelated layer, the fish above it.
@@ -63,6 +72,18 @@ final class OceanTheme: Theme {
 
     private let pixelated = PixelatedLayer(pixel: Tuning.pixel, bleed: Tuning.bleed)
     private let timeUniform = SKUniform(name: "u_t", float: 0)
+    private let shallowUniform = SKUniform(name: "u_shallow", vectorFloat3: OceanPalette.day.shallow)
+    private let middleUniform = SKUniform(name: "u_middle", vectorFloat3: OceanPalette.day.middle)
+    private let deepUniform = SKUniform(name: "u_deep", vectorFloat3: OceanPalette.day.deep)
+    private let raysUniform = SKUniform(name: "u_rays", vectorFloat4: OceanPalette.day.rays)
+    private let slantUniform = SKUniform(name: "u_slant", float: 0)
+
+    /// Where the sun is; set its coordinate for the real sun there.
+    var clock = SunClock()
+    private var palette: OceanPalette?
+    private var slant: Float = 0
+    /// Scene time of the next look at the sun; nil before the first.
+    private var nextPaletteCheck: CGFloat?
     private var shoals: [Shoal] = []
     private var predators: OceanPredators?
     private let fishNode = SKNode()
@@ -89,7 +110,7 @@ final class OceanTheme: Theme {
             source: Self.waterShaderSource,
             uniforms: [
                 SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
-                timeUniform,
+                timeUniform, shallowUniform, middleUniform, deepUniform, raysUniform, slantUniform,
             ]
         )
         pixelated.content.addChild(water)
@@ -132,6 +153,7 @@ final class OceanTheme: Theme {
         }
         predators = OceanPredators(textures: textures, parent: fishNode, size: size,
                                    pixel: Tuning.pixel, fishZ: Layer.fish)
+        lookAtTheSun()
         draw(alpha: 1)
         pixelated.refresh()
     }
@@ -140,6 +162,7 @@ final class OceanTheme: Theme {
         // The water's frequencies are multiples of 2π/120, so wrapping keeps
         // the shader's float precise for days.
         timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: 120))
+        followTheSun(time: time)
         if obstacles != obstacleRects {
             obstacleRects = obstacles
             self.obstacles = obstacles.map {
@@ -216,6 +239,58 @@ final class OceanTheme: Theme {
         }
     }
 
+    // MARK: - Time of day
+
+    /// Looks at the sun every `paletteInterval` of the clock; never asks for
+    /// the full frame rate, the light changes far too slowly.
+    private func followTheSun(time: CGFloat) {
+        guard let next = nextPaletteCheck else {
+            nextPaletteCheck = time + CGFloat(Self.paletteWait)
+            return
+        }
+        guard time >= next else { return }
+        nextPaletteCheck = time + CGFloat(Self.paletteWait)
+        lookAtTheSun()
+    }
+
+    /// Works out the light for now and writes it if it changed enough to
+    /// show: the water's uniforms, and every fish's tint.
+    private func lookAtTheSun() {
+        let sun = clock.sun(at: clock.now())
+        let new = OceanPalette.at(elevation: sun.elevation)
+        // Morning light slants one way, evening light the other.
+        let newSlant = sun.dayProgress.map { Float($0 * 2 - 1) * Tuning.raySlant } ?? 0
+        let slantChanged = abs(newSlant - slant) > 0.005
+        if slantChanged {
+            slant = newSlant
+            slantUniform.floatValue = newSlant
+        }
+        guard palette.map({ new.differs(from: $0, by: Tuning.paletteThreshold) }) ?? true else { return }
+        let tintChanged = palette.map { simd_reduce_max(simd_abs(new.tint - $0.tint)) > Tuning.paletteThreshold } ?? true
+        palette = new
+        shallowUniform.vectorFloat3Value = new.shallow
+        middleUniform.vectorFloat3Value = new.middle
+        deepUniform.vectorFloat3Value = new.deep
+        raysUniform.vectorFloat4Value = new.rays
+        guard tintChanged else { return }
+        let tint = NSColor(calibratedRed: CGFloat(new.tint.x), green: CGFloat(new.tint.y),
+                           blue: CGFloat(new.tint.z), alpha: 1)
+        for shoal in shoals {
+            for sprite in shoal.sprites {
+                sprite.color = tint
+                sprite.colorBlendFactor = 1
+            }
+        }
+        predators?.setTint(tint)
+    }
+
+    /// Real seconds between two looks at the sun: `paletteInterval` of the
+    /// clock, however fast it runs.
+    private static let paletteWait: Double = {
+        let speed = SunClock.Override.launch.speed ?? 1
+        return max(Tuning.paletteInterval / speed, Tuning.shortestPaletteInterval)
+    }()
+
     /// The water's colour at a height, as a share of the screen's from the
     /// bottom, without the shader's bands: what a far fish fades towards.
     private static func water(atHeight height: CGFloat) -> (r: Double, g: Double, b: Double) {
@@ -231,7 +306,9 @@ final class OceanTheme: Theme {
 
     /// The water: bands of colour from the top of the screen down to the
     /// depths, their edges broken by an ordered dither on the art pixel grid,
-    /// and streaks of light shimmering in the top band, fading with depth.
+    /// streaks of light shimmering in the top band, and rays of light
+    /// slanting down from the surface, all fading with depth. The colours,
+    /// the rays' strength and their slant come from the time of day.
     private static let waterShaderSource = """
     // Frequencies are multiples of W = 2π/120, so the pattern loops when u_t wraps.
     #define W 0.0523599
@@ -254,9 +331,9 @@ final class OceanTheme: Theme {
         // 0 at the top of the screen, 1 at the bottom.
         float depth = clamp(1.0 - p.y / u_size.y, 0.0, 1.0);
 
-        vec3 shallow = vec3(0.13, 0.42, 0.52);
-        vec3 middle = vec3(0.05, 0.22, 0.36);
-        vec3 deep = vec3(0.02, 0.07, 0.15);
+        vec3 shallow = u_shallow;
+        vec3 middle = u_middle;
+        vec3 deep = u_deep;
         // Depth falls into flat bands; the dither picks between two bands near an edge.
         float level = floor(pow(depth, 0.8) * BANDS + bayer4(cell));
         float shade = clamp(level / BANDS, 0.0, 1.0);
@@ -269,6 +346,15 @@ final class OceanTheme: Theme {
                      * sin(p.x * 0.047 - p.y * 0.011 - u_t * 5.0 * W);
         float shimmer = step(0.55, streak) * step(bayer4(cell) * 0.6, 1.0 - depth * 4.0);
         color = mix(color, shallow * 1.35, shimmer * 0.5);
+
+        // Rays from the surface: broad shafts slanting with the sun, slowly
+        // widening and narrowing, fading with depth, dithered on the grid.
+        float x = p.x + (u_size.y - p.y) * u_slant;
+        float shafts = sin(x * 0.0071 + sin(x * 0.0023 + u_t * W) * 1.6 + u_t * 2.0 * W) * 0.5 + 0.5;
+        float fine = sin(x * 0.0193 - u_t * 3.0 * W) * 0.5 + 0.5;
+        float ray = pow(shafts, 5.0) * (0.6 + 0.4 * fine) * pow(1.0 - depth, 1.6) * u_rays.w;
+        float lit = step(bayer4(cell + vec2(2.0, 1.0)), ray * 1.6);
+        color = mix(color, u_rays.rgb, lit * 0.16 + ray * 0.10);
 
         gl_FragColor = vec4(color, 1.0);
     }

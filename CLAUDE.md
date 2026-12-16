@@ -69,7 +69,7 @@ macOS 14+, universal (arm64 + x86_64).
     - `SunClock.swift` — where the sun stands at a moment: real with a
       coordinate, from fixed sunrise/sunset hours without; reads the wall
       clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
-      Meadow.
+      Meadow and Ocean.
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -188,11 +188,21 @@ macOS 14+, universal (arm64 + x86_64).
     - `Ocean/OceanTheme.swift` — the open sea in pixel art, seen from the
       side and from well under the surface, which never shows. The water is
       in one `PixelatedLayer` like the Pond: one shader draws it in flat bands
-      darkening with depth (dithered on the art pixel grid) and light
-      shimmering in the top band, on loops of `u_t`. The fish are **not** in
+      darkening with depth (dithered on the art pixel grid), light
+      shimmering in the top band and rays of light slanting down from the
+      surface, on loops of `u_t`. The fish are **not** in
       that layer (there they could only step by whole art pixels, which
       reads as a staircase): they are drawn at the screen's resolution, their
       art scaled up with `.nearest`, and glide by device pixels.
+    - `Ocean/OceanPalette.swift` — the Ocean's day/night cycle on the Mac's
+      clock, like the Meadow's: the sun's elevation (`SunClock`) picks the
+      water's three colours, the rays' colour and strength (golden at dawn
+      and dusk, faint moonlight at night) and a tint the fish and predators
+      are multiplied by (their colours are baked into their textures);
+      applied about every 30 s of wall time, never per frame, and the rays
+      slant with the time of day. The place is `SWAY_LOCATION` or the city
+      typed for the Meadow's weather, else fixed hours: the Ocean never asks
+      Location Services and fetches nothing (`WeatherController.configure`).
     - `Ocean/OceanFish.swift` — the Ocean's kinds of fish, one school per kind,
       each on its own layer of depth (back to front: anchovies, sardines,
       anthias, chromis, fusiliers): farther is smaller, slower and faded

@@ -109,6 +109,14 @@ final class OceanPredators {
         }
     }
 
+    /// Multiplies every predator's colours by `tint`, for the time of day.
+    func setTint(_ tint: NSColor) {
+        for sprite in sprites {
+            sprite.color = tint
+            sprite.colorBlendFactor = 1
+        }
+    }
+
     /// Advances the predator in the water by one fixed step, or sends the
     /// next one when its time has come.
     /// - Parameter schools: the theme's schools, farthest first.
