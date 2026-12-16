@@ -46,6 +46,11 @@ struct Weather: Equatable {
         static let stormWind: Double = 50
         /// A precipitation rate, in mm/h, that counts as a downpour.
         static let downpour: Double = 8
+        /// A rain or drizzle code whose rate stays under this (mm/h) while
+        /// the clouds cover less than `traceCover` reads as a dry sky: a
+        /// passing shower's trace, not rain anyone would see.
+        static let trace: Double = 0.2
+        static let traceCover: Double = 0.8
     }
 
     var condition: Condition
@@ -98,10 +103,15 @@ struct Weather: Equatable {
     ///   - windSpeed: in km/h, at 10 m.
     ///   - cloudCover: in percent.
     ///   - precipitationRate: in mm/h, if known: a heavier rate than the code
-    ///     says raises `precipitation`.
+    ///     says raises `precipitation`; a mere trace under a broken sky
+    ///     reads as dry (`Tuning.trace`).
     init(wmoCode: Int, windSpeed: Double, cloudCover: Double, precipitationRate: Double? = nil) {
-        let (condition, intensity) = Self.condition(wmoCode: wmoCode)
+        var (condition, intensity) = Self.condition(wmoCode: wmoCode)
         var cover = Self.unit(cloudCover / 100)
+        if condition == .drizzle || condition == .rain, let rate = precipitationRate,
+           rate < Tuning.trace, cover < Tuning.traceCover {
+            (condition, intensity) = (cover < 0.3 ? .clear : .partlyCloudy, 0)
+        }
         // The code wins over a cover that disagrees with it.
         switch condition {
         case .clear: cover = min(cover, 0.3)
