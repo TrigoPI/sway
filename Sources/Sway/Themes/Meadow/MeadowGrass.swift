@@ -134,6 +134,31 @@ final class MeadowGrass {
         }
     }
 
+    /// Whitens every tuft by `amount` (0…1) towards `color`, for settled
+    /// snow; a multiply cannot whiten, so the tufts take a small shader while
+    /// there is any, and none otherwise.
+    func settle(snow amount: Float, color: SIMD3<Float>) {
+        let isSnowy = amount > 0.004
+        if isSnowy != self.isSnowy {
+            self.isSnowy = isSnowy
+            for tuft in tufts { tuft.node.shader = isSnowy ? snowShader : nil }
+        }
+        if snowUniform.floatValue != amount { snowUniform.floatValue = amount }
+        if snowColorUniform.vectorFloat3Value != color { snowColorUniform.vectorFloat3Value = color }
+    }
+
+    private var isSnowy = false
+    private let snowUniform = SKUniform(name: "u_snow", float: 0)
+    private let snowColorUniform = SKUniform(name: "u_snow_color", vectorFloat3: .one)
+    /// One shader for every tuft, so they still draw in one pass.
+    private lazy var snowShader = SKShader(source: """
+        void main() {
+            vec4 c = SKDefaultShading();
+            // Premultiplied: the snow's colour as opaque as the texel.
+            gl_FragColor = vec4(mix(c.rgb, u_snow_color * c.a, u_snow), c.a);
+        }
+        """, uniforms: [snowUniform, snowColorUniform])
+
     /// Fades out the tufts an icon area overlaps.
     func layOut(_ obstacles: [CGRect]) {
         for index in tufts.indices {

@@ -10,6 +10,12 @@ import SpriteKit
 /// drift can loop forever. A texel holds a cloud's tone in its red channel
 /// (1 the shaded underside, 2 the body, 3 the sunlit top) and is clear
 /// elsewhere, so the colours stay the shader's to choose.
+///
+/// A third layer, `deck`, is the cover of a grey day: a field of soft noise
+/// over the whole sky, its density in the red channel and a mottle in the
+/// green, wrapping like the others. The shader draws it where the density
+/// passes a threshold that falls as the cover grows, so a few clouds join
+/// up into a grey sheet.
 struct MeadowClouds {
     enum Tuning {
         static let seed: UInt64 = 0xC10_0D5
@@ -20,6 +26,7 @@ struct MeadowClouds {
     let width: Int
     let near: PixelCanvas
     let far: PixelCanvas
+    let deck: PixelCanvas
 
     init(columns: Int, rows: Int) {
         width = max(columns, 1) * Tuning.screens
@@ -28,6 +35,38 @@ struct MeadowClouds {
                           size: h * 0.30...h * 0.56, base: h * 0.56...h * 0.76)
         far = Self.layer(width: width, height: rows, seed: Tuning.seed ^ 0xFA2, count: max(width / 120, 4),
                          size: h * 0.14...h * 0.26, base: h * 0.34...h * 0.52)
+        deck = Self.deck(width: width, height: rows, seed: Tuning.seed ^ 0xDEC)
+    }
+
+    /// The grey cover's field: denser higher up, where the sky is seen
+    /// whole; nothing below the trees' feet, which hide it anyway.
+    private static func deck(width: Int, height: Int, seed: UInt64) -> PixelCanvas {
+        var canvas = PixelCanvas(width: width, height: height)
+        let noise = ValueNoise(seed: seed)
+        let w = Double(width), h = Double(height)
+        // Noise that wraps: crossfaded with itself one width along.
+        func wrapped(_ x: Double, _ y: Double, scale: (Double, Double)) -> Double {
+            let a = noise.fbm(x / scale.0, y / scale.1), b = noise.fbm((x - w) / scale.0, y / scale.1)
+            let t = x / w
+            // Crossfading flattens the middle; stretch it back.
+            let mixed = a * (1 - t) + b * t
+            let flatten = (t * t + (1 - t) * (1 - t)).squareRoot()
+            return 0.5 + (mixed - 0.5) / flatten
+        }
+        for y in Int(h * MeadowBackdrop.Tuning.ground)..<height {
+            let v = (Double(y) + 0.5) / h
+            for x in 0..<width {
+                let px = Double(x) + 0.5, py = Double(y) + 0.5
+                let density = wrapped(px, py, scale: (h * 0.24, h * 0.09)) + (v - 0.6) * 0.35
+                // Shifted along y, not x, which would break the wrap at the seam.
+                let mottle = wrapped(px, py + 311, scale: (h * 0.03, h * 0.02))
+                var pixel = Pixel(0)
+                pixel.r = UInt8(min(max(density, 0), 1) * 255)
+                pixel.g = UInt8(min(max(mottle, 0), 1) * 255)
+                canvas.set(x, y, pixel)
+            }
+        }
+        return canvas
     }
 
     private static func layer(width: Int, height: Int, seed: UInt64, count: Int,
@@ -45,7 +84,36 @@ struct MeadowClouds {
                               noiseOffset: Double(index) * 97.3, using: &random)
             cloud.draw(&canvas, noise: noise)
         }
+        closeGaps(&canvas)
         return canvas
+    }
+
+    /// Fills the sky left in slits one or two art pixels wide between two
+    /// clouds, or between two parts of one: on screen they read as a dark
+    /// line scratched into the cloud. Each takes the tone beside it.
+    private static func closeGaps(_ canvas: inout PixelCanvas) {
+        let width = canvas.width
+        var fills: [(Int, Int, Pixel)] = []
+        for y in 0..<canvas.height {
+            for x in 0..<width where canvas.isClear(x, y) && !canvas.isClear((x + width - 1) % width, y) {
+                // Clear here, a cloud just left: is there one again within two?
+                let next = (x + 1) % width, after = (x + 2) % width
+                let closes = !canvas.isClear(next, y) || (canvas.isClear(next, y) && !canvas.isClear(after, y))
+                guard closes else { continue }
+                let tone = canvas.pixel((x + width - 1) % width, y)
+                fills.append((x, y, tone))
+                if canvas.isClear(next, y) { fills.append((next, y, tone)) }
+            }
+        }
+        for (x, y, tone) in fills { canvas.set(x, y, tone) }
+        // And holes one pixel high, between a cloud above and below.
+        fills = []
+        for y in 1..<max(canvas.height - 1, 1) {
+            for x in 0..<width where canvas.isClear(x, y) && !canvas.isClear(x, y + 1) && !canvas.isClear(x, y - 1) {
+                fills.append((x, y, canvas.pixel(x, y - 1)))
+            }
+        }
+        for (x, y, tone) in fills { canvas.set(x, y, tone) }
     }
 
     /// A cumulus: round puffs on a flat base, the biggest in the middle.

@@ -24,6 +24,11 @@ struct MeadowPalette: Equatable {
     /// How far the scene is greyed before the tint, 0 (not at all) to 1:
     /// at night colours fade, which a multiply alone cannot do.
     var desaturation: Float
+    /// The colour of fog and haze, and how far the whole scene is hazed
+    /// towards it, 0 (not at all, in clear weather) to 1: a grey day's low
+    /// contrast. Set by `adjusted(for:)`.
+    var mist: SIMD3<Float>
+    var haze: Float = 0
 
     /// The palette at a given elevation of the sun, in degrees. At sunset
     /// the glow is a little warmer and pinker than at sunrise.
@@ -57,7 +62,9 @@ struct MeadowPalette: Equatable {
             tint: simd_mix(tint, other.tint, SIMD3(repeating: t)),
             glow: simd_mix(glow, other.glow, SIMD4(repeating: t)),
             stars: stars + (other.stars - stars) * t,
-            desaturation: desaturation + (other.desaturation - desaturation) * t
+            desaturation: desaturation + (other.desaturation - desaturation) * t,
+            mist: simd_mix(mist, other.mist, SIMD3(repeating: t)),
+            haze: haze + (other.haze - haze) * t
         )
     }
 
@@ -83,9 +90,10 @@ struct MeadowPalette: Equatable {
         let channels: [SIMD3<Float>] = [skyTop - other.skyTop, skyHorizon - other.skyHorizon,
                                         cloudShade - other.cloudShade, cloudLight - other.cloudLight,
                                         cloudHighlight - other.cloudHighlight, tint - other.tint,
+                                        mist - other.mist,
                                         SIMD3(glow.x, glow.y, glow.z) * glow.w
                                             - SIMD3(other.glow.x, other.glow.y, other.glow.z) * other.glow.w]
-        let levels = [abs(stars - other.stars), abs(desaturation - other.desaturation)]
+        let levels = [abs(stars - other.stars), abs(desaturation - other.desaturation), abs(haze - other.haze)]
         return (channels.map { abs($0).max() } + levels).max() ?? 0
     }
 
@@ -112,7 +120,8 @@ struct MeadowPalette: Equatable {
                 cloudHighlight: Self.rgb(cloudHighlight),
                 tint: rising ? tint : duskTint ?? tint,
                 glow: SIMD4(glowColor, glowStrength),
-                stars: stars, desaturation: desaturation
+                stars: stars, desaturation: desaturation,
+                mist: simd_mix(Self.rgb(skyHorizon), Self.rgb(cloudLight), SIMD3(repeating: 0.5))
             )
         }
 

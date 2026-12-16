@@ -16,6 +16,17 @@ macOS 14+, universal (arm64 + x86_64).
       reach Finder; stops rendering when occluded.
     - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
       for icon positions. Needs the Automation permission for Finder.
+    - `WeatherController.swift`, `LocationProvider.swift`, `OpenMeteo.swift` —
+      the Meadow's real weather. The Weather submenu (shown only with Meadow)
+      picks Auto or a forced `Weather`, saved in `UserDefaults` (`weather`).
+      In Auto, the place comes from `SWAY_LOCATION=lat,lon`, else a city the
+      user typed (`weatherPlace`, geocoded by Open-Meteo), else Location
+      Services at kilometre accuracy (offered the city dialog once if
+      refused, `weatherAskedForPlace`); the weather is fetched from Open-Meteo
+      every 20 min and on wake, with back-off on failure. Only the coordinate
+      rounded to 2 decimals leaves the Mac; other themes make no request and
+      never ask for the location. The coordinate also gives `SunClock` the
+      real sunrise and sunset.
   - `Engine/` — what every theme runs in.
     - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
       loop, mouse, icon areas, adaptive frame rate.
@@ -120,8 +131,9 @@ macOS 14+, universal (arm64 + x86_64).
     - `Meadow/MeadowTheme.swift` + `MeadowBackdrop.swift` + `MeadowClouds.swift` —
       a sunny meadow in pixel art. One full-screen shader draws the sky in
       bands (its colours are uniforms, so a palette can drive them), two cloud
-      layers drawn once into textures twice the screen's width and shifted by
-      whole art pixels on a loop of `u_t`, the still layer and the tree crowns
+      layers drawn once into textures twice the screen's width and gliding
+      smoothly on a loop of `u_t` (sampled at each screen point, not each
+      cell, so they never step by whole art pixels), the still layer and the tree crowns
       swaying by whole art pixels. The trees do **not** part around the mouse.
     - `Meadow/MeadowWind.swift` — the wind the theme owns: a `strength`
       (0 calm … 1 storm) and a direction, gusts travelling across the screen;
@@ -140,6 +152,19 @@ macOS 14+, universal (arm64 + x86_64).
       the moon (with its phase) on an arc and the stars; fireflies come out
       at night over the lawn. `SWAY_TIME=HH:MM` fixes the clock and
       `SWAY_TIME_SPEED=n` runs it n times faster, to check any hour.
+    - `Engine/Weather.swift`, `Meadow/MeadowWeather.swift`, `MeadowVeil.swift`,
+      `MeadowLightning.swift` — the weather. `Weather` is a condition plus
+      wind, precipitation and cloud cover, built from Open-Meteo's WMO codes or
+      forced (`SWAY_WEATHER=cond[:intensity[:wind]]` overrides everything and
+      turns fetching off; a rain or drizzle code with only a trace falling
+      under a broken sky reads as dry). The theme blends towards a new
+      weather over 5 s, a step each frame at the rate the scene already
+      runs: the palette greys under cloud, a cover layer of clouds
+      thickens, `MeadowVeil` (one full-screen shader sprite, hidden when
+      unused) draws rain, drizzle, snow and fog on loops of `u_t`, snow
+      settles on the lawn and the crowns over minutes, the wind drives the
+      crowns, clouds, grass and leaves. Thunderstorms flash and sometimes
+      strike a bolt; only a flash asks for the full frame rate.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its

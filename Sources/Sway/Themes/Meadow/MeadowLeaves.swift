@@ -4,7 +4,7 @@ import SpriteKit
 /// The Meadow theme's falling leaves: now and then a leaf lets go somewhere
 /// in the tree crowns and flutters down, tumbling, carried sideways by the
 /// wind (`MeadowWind`). More of them let go where a gust passes and the
-/// harder it blows. A leaf settles on the lawn, lies there a moment and
+/// harder it blows; a gale tears many off and carries them far, sinking slowly. A leaf settles on the lawn, lies there a moment and
 /// fades, or is blown off the screen; its sprite then waits for the next one.
 ///
 /// A leaf tumbles by swapping pixel-art frames (flat, turning, edge-on, its
@@ -33,6 +33,10 @@ final class MeadowLeaves {
         static let carry: CGFloat = 190
         /// How fast a leaf's drift follows the wind, per second.
         static let catchUp: CGFloat = 1.2
+        /// In a gale (wind past 0.5, full at 1): how many times more leaves
+        /// are torn off, how much further they are carried, and how much
+        /// slower they sink, held up by it.
+        static let gale: (release: CGFloat, carry: CGFloat, hold: CGFloat) = (1.5, 1.2, 0.5)
         /// Tumbling frames per second, calm, and how much the wind adds per radian of lean.
         static let tumble: ClosedRange<CGFloat> = 2...4
         static let tumbleWind: CGFloat = 2
@@ -80,6 +84,9 @@ final class MeadowLeaves {
     private var due: CGFloat = 0
     private var random = SeededRandom(seed: Tuning.seed)
     private var lastMouse: CGPoint?
+    /// How many leaves let go, against the wind's own rate: more in rain,
+    /// none in snow.
+    var abundance: CGFloat = 1
 
     /// - Parameters:
     ///   - canopy: per art column, the rows the tree crowns cover.
@@ -154,7 +161,8 @@ final class MeadowLeaves {
     private func release(dt: CGFloat, wind: MeadowWind) {
         guard !canopyColumns.isEmpty else { return }
         let s = min(max(wind.strength, 0), 1)
-        let rate = Tuning.release.calm + (Tuning.release.storm - Tuning.release.calm) * s
+        let rate = (Tuning.release.calm + (Tuning.release.storm - Tuning.release.calm) * s) * max(abundance, 0)
+            * (1 + Tuning.gale.release * Self.gale(wind))
         // Tries come at twice the rate; between gusts most are let pass.
         due += dt * rate * 2
         while due >= 1 {
@@ -172,12 +180,18 @@ final class MeadowLeaves {
         }
     }
 
+    /// How much of a gale blows: 0 up to a fresh wind (0.5), 1 in a storm.
+    private static func gale(_ wind: MeadowWind) -> CGFloat {
+        min(max((wind.strength - 0.5) * 2, 0), 1)
+    }
+
     private func launch(_ leaf: inout Leaf, at point: CGPoint, wind: MeadowWind) {
         leaf.state = .falling
         leaf.frames = art[tintOdds.randomElement(using: &random)!]
         leaf.position = point
-        leaf.drift = -wind.lean(at: point.x) * Tuning.carry * 0.5
-        leaf.fall = .random(in: Tuning.fall, using: &random)
+        let gale = Self.gale(wind)
+        leaf.drift = -wind.lean(at: point.x) * Tuning.carry * (1 + Tuning.gale.carry * gale) * 0.5
+        leaf.fall = .random(in: Tuning.fall, using: &random) * (1 - Tuning.gale.hold * gale)
         leaf.flutter = .random(in: Tuning.flutter, using: &random)
         leaf.flutterRate = 2 * .pi / .random(in: Tuning.flutterPeriod, using: &random)
         leaf.phase = .random(in: 0..<(2 * .pi), using: &random)
@@ -196,7 +210,7 @@ final class MeadowLeaves {
 
     private func fall(_ leaf: inout Leaf, dt: CGFloat, wind: MeadowWind, push mouse: CGPoint?) {
         let lean = wind.lean(at: leaf.position.x)
-        let target = -lean * Tuning.carry
+        let target = -lean * Tuning.carry * (1 + Tuning.gale.carry * Self.gale(wind))
         leaf.drift += (target - leaf.drift) * min(dt * Tuning.catchUp, 1)
         if let mouse {
             let away = repulsion(from: mouse, at: leaf.position, radius: Tuning.mouseRadius,
