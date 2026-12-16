@@ -39,6 +39,18 @@ struct PixelCanvas {
         bytes[index + 3] = pixel.a
     }
 
+    /// The pixel drawn at a point; outside the canvas, clear.
+    func pixel(_ x: Int, _ y: Int) -> Pixel {
+        guard x >= 0, x < width, y >= 0, y < height else { return .clear }
+        let index = ((height - 1 - y) * width + x) * 4
+        var pixel = Pixel(0)
+        pixel.r = bytes[index]
+        pixel.g = bytes[index + 1]
+        pixel.b = bytes[index + 2]
+        pixel.a = bytes[index + 3]
+        return pixel
+    }
+
     /// Whether nothing is drawn at a pixel; outside the canvas counts as clear.
     func isClear(_ x: Int, _ y: Int) -> Bool {
         guard x >= 0, x < width, y >= 0, y < height else { return true }

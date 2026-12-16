@@ -58,7 +58,8 @@ struct MeadowClouds {
             for x in 0..<width {
                 let px = Double(x) + 0.5, py = Double(y) + 0.5
                 let density = wrapped(px, py, scale: (h * 0.24, h * 0.09)) + (v - 0.6) * 0.35
-                let mottle = wrapped(px + 311, py, scale: (h * 0.03, h * 0.02))
+                // Shifted along y, not x, which would break the wrap at the seam.
+                let mottle = wrapped(px, py + 311, scale: (h * 0.03, h * 0.02))
                 var pixel = Pixel(0)
                 pixel.r = UInt8(min(max(density, 0), 1) * 255)
                 pixel.g = UInt8(min(max(mottle, 0), 1) * 255)
@@ -83,7 +84,36 @@ struct MeadowClouds {
                               noiseOffset: Double(index) * 97.3, using: &random)
             cloud.draw(&canvas, noise: noise)
         }
+        closeGaps(&canvas)
         return canvas
+    }
+
+    /// Fills the sky left in slits one or two art pixels wide between two
+    /// clouds, or between two parts of one: on screen they read as a dark
+    /// line scratched into the cloud. Each takes the tone beside it.
+    private static func closeGaps(_ canvas: inout PixelCanvas) {
+        let width = canvas.width
+        var fills: [(Int, Int, Pixel)] = []
+        for y in 0..<canvas.height {
+            for x in 0..<width where canvas.isClear(x, y) && !canvas.isClear((x + width - 1) % width, y) {
+                // Clear here, a cloud just left: is there one again within two?
+                let next = (x + 1) % width, after = (x + 2) % width
+                let closes = !canvas.isClear(next, y) || (canvas.isClear(next, y) && !canvas.isClear(after, y))
+                guard closes else { continue }
+                let tone = canvas.pixel((x + width - 1) % width, y)
+                fills.append((x, y, tone))
+                if canvas.isClear(next, y) { fills.append((next, y, tone)) }
+            }
+        }
+        for (x, y, tone) in fills { canvas.set(x, y, tone) }
+        // And holes one pixel high, between a cloud above and below.
+        fills = []
+        for y in 1..<max(canvas.height - 1, 1) {
+            for x in 0..<width where canvas.isClear(x, y) && !canvas.isClear(x, y + 1) && !canvas.isClear(x, y - 1) {
+                fills.append((x, y, canvas.pixel(x, y - 1)))
+            }
+        }
+        for (x, y, tone) in fills { canvas.set(x, y, tone) }
     }
 
     /// A cumulus: round puffs on a flat base, the biggest in the middle.
