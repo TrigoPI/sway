@@ -190,6 +190,18 @@ macOS 14+, universal (arm64 + x86_64).
       `PixelatedLayer` like the Pond. One shader draws the water in flat bands
       darkening with depth (dithered on the art pixel grid) and light
       shimmering in the top band, on loops of `u_t`.
+    - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
+      alignment, cohesion), seen from the side: mostly level, wrapping
+      around out of sight horizontally, kept in a band of depth. Neighbours
+      come from a uniform grid rebuilt each step by counting sort into flat
+      arrays (no allocation), and a fish heeds only its 7 closest; state is
+      struct-of-arrays of `SIMD2<Float>`. The theme steps it at a fixed
+      20 Hz whatever the frame rate and draws each fish between its last
+      two steps, snapped to the art pixel grid, writing a sprite only when
+      its pixel, facing or tilt changes. Threats (the moving mouse) frighten,
+      and fright spreads from fish to fish. `SWAY_OCEAN_BOIDS=n` sets the
+      number of fish, to measure: a step costs about 0.3 ms at 300 fish and
+      1 ms at 1000.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
