@@ -3,10 +3,10 @@ import SpriteKit
 
 /// The Forest theme's small sprites in pixel art, drawn once at one texel per
 /// art pixel and packed in one atlas, so SpriteKit draws them in one pass:
-/// fireflies at a few brightnesses, glowing moths and butterflies with
-/// their wings open and closed. `halo` draws the pools of light the glowing
-/// plants cast. Every
-/// texture has an odd width, so its middle column sits on a node's position.
+/// fireflies at a few brightnesses (as `Fireflies` draws them), glowing moths
+/// and butterflies with their wings open and closed. `halo` draws the pools
+/// of light the glowing plants cast. Every texture has an odd width, so its
+/// middle column sits on a node's position.
 final class ForestArt {
     /// One colour of glow, from its light to its shade.
     private struct Tint {
@@ -40,9 +40,6 @@ final class ForestArt {
         ".........",
     ]
 
-    /// Firefly brightnesses, from nearly out to a bright cross.
-    static let fireflyLevels = 4
-
     /// A plant's halo's radius, in art pixels.
     static let haloRadius = 13
 
@@ -52,35 +49,18 @@ final class ForestArt {
 
     init() {
         var images: [String: CGImage] = [:]
-        for level in 0..<Self.fireflyLevels { images["firefly\(level)"] = Self.firefly(level: level).image() }
+        for level in 0..<Fireflies.levels { images["firefly\(level)"] = Fireflies.drawing(level: level).image() }
         for (index, tint) in Self.mothTints.enumerated() {
             images["moth\(index)-0"] = Self.draw(Self.mothOpen, tint: tint).image()
             images["moth\(index)-1"] = Self.draw(Self.mothClosed, tint: tint).image()
         }
 
         let packed = Bitmap.atlas(images, filtering: .nearest)
-        fireflies = (0..<Self.fireflyLevels).map { packed["firefly\($0)"]! }
+        fireflies = (0..<Fireflies.levels).map { packed["firefly\($0)"]! }
         moths = Self.mothTints.indices.map { tint in (0...1).map { packed["moth\(tint)-\($0)"]! } }
     }
 
     // MARK: - Drawing
-
-    /// A firefly: a dim dot when nearly out, a cross of light at its brightest.
-    private static func firefly(level: Int) -> PixelCanvas {
-        var canvas = PixelCanvas(width: 7, height: 7)
-        let c = 3
-        let cores = [Pixel(0x56682A), Pixel(0xC8E060), Pixel(0xF2FFB0), Pixel(0xFFFFE4)]
-        canvas.set(c, c, cores[level])
-        if level >= 2 {
-            let near = level == 3 ? Pixel(0xDCEE7E) : Pixel(0x86AC3E)
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { canvas.set(c + dx, c + dy, near) }
-        }
-        if level == 3 {
-            for (dx, dy) in [(2, 0), (-2, 0), (0, 2), (0, -2)] { canvas.set(c + dx, c + dy, Pixel(0x6E9236)) }
-            for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] { canvas.set(c + dx, c + dy, Pixel(0x5A7A30)) }
-        }
-        return canvas
-    }
 
     /// A pool of light, to be added over the scene: brightest in the middle,
     /// falling off in a few steps that meet in dithered rings, so it stays

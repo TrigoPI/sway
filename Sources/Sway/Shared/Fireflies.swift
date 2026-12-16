@@ -1,10 +1,10 @@
 import AppKit
 import SpriteKit
 
-/// The Forest theme's fliers: fireflies drifting and blinking, each at its
-/// own pace, and a few glowing moths flapping slowly. They wander on slow
-/// curves, keep clear of the icons and of the screen's edges, and scatter
-/// from a moving mouse.
+/// Fireflies drifting and blinking, each at its own pace, and optionally a
+/// few glowing moths flapping slowly. They wander on slow curves over the
+/// area their `Look` gives, keep clear of the icons and of that area's edges,
+/// and scatter from a moving mouse.
 ///
 /// Drifting is slow enough for the idle frame rate; only fliers fleeing the
 /// mouse ask for the full rate. A mouse at rest frightens nothing, so a
@@ -13,11 +13,29 @@ import SpriteKit
 /// skipped while one has moved under a quarter point, a texture write while
 /// its brightness or wing has not changed.
 final class Fireflies {
+    /// Where the fliers roam and how many there are; the way they fly is the
+    /// same for every look.
+    struct Look {
+        let seed: UInt64
+        /// Fireflies per million square points of `area`.
+        let density: CGFloat
+        /// Glowing moths among them; the moths' textures must be given then.
+        let moths: Int
+        /// Where they roam, for a screen of a given size, in its points.
+        let area: (CGSize) -> CGRect
+        /// How much they keep to the bottom of the area: a flier starts at
+        /// a height drawn from `pow(random, lowness)`, 1 for anywhere.
+        let lowness: CGFloat
+        /// Distance from the area's edge at which a flier turns back.
+        let edgeMargin: CGFloat
+
+        /// The Forest's: all over the screen, mostly in the lower part of the
+        /// wood, near the flowers, with moths.
+        static let forest = Look(seed: 0xF1_2EF1, density: 75, moths: 11,
+                                 area: { CGRect(origin: .zero, size: $0) }, lowness: 1.4, edgeMargin: 70)
+    }
+
     enum Tuning {
-        static let seed: UInt64 = 0xF1_2EF1
-        /// Fireflies per million square points.
-        static let density: CGFloat = 75
-        static let moths = 11
         /// Drifting speed, in points per second, before each flier's own pace.
         static let fireflySpeed: CGFloat = 16
         static let mothSpeed: CGFloat = 28
@@ -32,8 +50,6 @@ final class Fireflies {
         static let steering: CGFloat = 2.5
         /// How far beyond an icon area fliers keep away, in points.
         static let iconMargin: CGFloat = 24
-        /// Distance from the screen edge at which a flier turns back.
-        static let edgeMargin: CGFloat = 70
         /// Seconds per blink of a firefly.
         static let blinkPeriod: ClosedRange<CGFloat> = 2.4...6.5
         /// Wing beats per second of a moth.
@@ -59,33 +75,48 @@ final class Fireflies {
         var facing: CGFloat = 1
     }
 
+    private let look: Look
     private let layer = SKNode()
-    private var art: ForestArt!
+    private var fireflyTextures: [SKTexture] = []
+    private var mothTextures: [[SKTexture]] = []
     private var fliers: [Flier] = []
-    private var size: CGSize = .zero
+    private var area: CGRect = .zero
     private var pixel: CGFloat = 4
     private var fields: [ObstacleField] = []
     private var lastMouse: CGPoint?
 
-    func build(in parent: SKNode, size: CGSize, art: ForestArt, pixel: CGFloat, zPosition: CGFloat) {
-        self.art = art
-        self.size = size
+    init(look: Look) {
+        self.look = look
+    }
+
+    /// - Parameters:
+    ///   - fireflies: a firefly's textures from nearly out to its brightest,
+    ///     as `drawing(level:)` draws them.
+    ///   - moths: `moths[tint][frame]`, frame 0 with the wings open; may be
+    ///     empty when the look has no moths.
+    func build(in parent: SKNode, size: CGSize, fireflies: [SKTexture], moths: [[SKTexture]],
+               pixel: CGFloat, zPosition: CGFloat) {
+        precondition(look.moths == 0 || !moths.isEmpty, "a look with moths needs their textures")
+        fireflyTextures = fireflies
+        mothTextures = moths
+        area = look.area(size)
         self.pixel = pixel
         layer.zPosition = zPosition
         parent.addChild(layer)
-        var random = SeededRandom(seed: Tuning.seed)
-        let fireflies = max(Int(size.width * size.height / 1_000_000 * Tuning.density), 8)
-        for index in 0..<(fireflies + Tuning.moths) {
-            let isMoth = index >= fireflies
-            let tint = Int.random(in: 0..<art.moths.count, using: &random)
-            let node = SKSpriteNode(texture: isMoth ? art.moths[tint][0] : art.fireflies[0])
+        var random = SeededRandom(seed: look.seed)
+        let count = max(Int(area.width * area.height / 1_000_000 * look.density), 8)
+        for index in 0..<(count + look.moths) {
+            let isMoth = index >= count
+            let tint = moths.isEmpty ? 0 : Int.random(in: 0..<moths.count, using: &random)
+            let node = SKSpriteNode(texture: isMoth ? moths[tint][0] : fireflies[0])
             node.setScale(pixel)
             // Moths over fireflies.
             node.zPosition = isMoth ? 1 : 0
             layer.addChild(node)
-            // Fireflies keep mostly to the lower part of the wood, near the flowers.
-            let position = CGPoint(x: .random(in: 0..<size.width, using: &random),
-                                   y: size.height * pow(.random(in: 0.05..<1, using: &random), 1.4))
+            let position = CGPoint(
+                x: area.minX + .random(in: 0..<area.width, using: &random),
+                y: area.minY + area.height * pow(.random(in: 0.05..<1, using: &random), look.lowness)
+            )
             fliers.append(Flier(
                 node: node, isMoth: isMoth, pace: .random(in: 0.6...1.4, using: &random),
                 wanderPhase: .random(in: 0...100, using: &random), position: position,
@@ -152,12 +183,12 @@ final class Fireflies {
         return isActive
     }
 
-    /// A push back towards the middle near the screen's edges.
+    /// A push back towards the middle near the area's edges.
     private func edgePush(at point: CGPoint, speed: CGFloat) -> CGVector {
-        let margin = Tuning.edgeMargin
+        let margin = look.edgeMargin
         func push(_ distance: CGFloat) -> CGFloat { max(margin - distance, 0) / margin * speed * 3 }
-        return CGVector(dx: push(point.x) - push(size.width - point.x),
-                        dy: push(point.y) - push(size.height - point.y))
+        return CGVector(dx: push(point.x - area.minX) - push(area.maxX - point.x),
+                        dy: push(point.y - area.minY) - push(area.maxY - point.y))
     }
 
     private func draw(_ one: inout Flier, time: CGFloat) {
@@ -170,7 +201,7 @@ final class Fireflies {
             let frame = cycle < 0.5 ? 0 : 1
             if frame != one.frame {
                 one.frame = frame
-                one.node.texture = art.moths[one.tint][frame]
+                one.node.texture = mothTextures[one.tint][frame]
             }
             // Face where it flies, turning only on a clear change of course.
             if abs(one.velocity.dx) > 4, (one.velocity.dx > 0 ? 1 : -1) != one.facing {
@@ -180,11 +211,36 @@ final class Fireflies {
         } else {
             // Glowing up once per period, lit about half the time.
             let glow = pow(0.5 + 0.5 * sin(cycle * 2 * .pi), 1.4)
-            let level = min(Int(glow * CGFloat(ForestArt.fireflyLevels)), ForestArt.fireflyLevels - 1)
+            let levels = fireflyTextures.count
+            let level = min(Int(glow * CGFloat(levels)), levels - 1)
             if level != one.frame {
                 one.frame = level
-                one.node.texture = art.fireflies[level]
+                one.node.texture = fireflyTextures[level]
             }
         }
+    }
+
+    // MARK: - Drawing
+
+    /// Firefly brightnesses, from nearly out to a bright cross.
+    static let levels = 4
+
+    /// A firefly in pixel art, 7 art pixels square with its light in the
+    /// middle: a dim dot when nearly out, a cross of light at its brightest
+    /// (`levels - 1`).
+    static func drawing(level: Int) -> PixelCanvas {
+        var canvas = PixelCanvas(width: 7, height: 7)
+        let c = 3
+        let cores = [Pixel(0x56682A), Pixel(0xC8E060), Pixel(0xF2FFB0), Pixel(0xFFFFE4)]
+        canvas.set(c, c, cores[level])
+        if level >= 2 {
+            let near = level == 3 ? Pixel(0xDCEE7E) : Pixel(0x86AC3E)
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { canvas.set(c + dx, c + dy, near) }
+        }
+        if level == 3 {
+            for (dx, dy) in [(2, 0), (-2, 0), (0, 2), (0, -2)] { canvas.set(c + dx, c + dy, Pixel(0x6E9236)) }
+            for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] { canvas.set(c + dx, c + dy, Pixel(0x5A7A30)) }
+        }
+        return canvas
     }
 }
