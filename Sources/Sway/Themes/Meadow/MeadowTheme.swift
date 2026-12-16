@@ -40,7 +40,10 @@ import simd
 /// wind's strength; rain keeps the fireflies in and shakes more leaves
 /// down, snow none.
 ///
-/// A thunderstorm darkens the clouds and brings lightning
+/// A strong wind swings the crowns wider, bends them downwind in gusts and
+/// hurries the clouds along: their drift runs at a pace the weather sets,
+/// from offsets moved whenever the pace changes or `u_t` wraps, so they
+/// never jump. A thunderstorm darkens the clouds and brings lightning
 /// (`MeadowLightning`): flashes light the sky and lift the scene, some with
 /// a bolt drawn between the clouds and the trees; only while one lasts
 /// does the theme ask for the full frame rate.
@@ -74,6 +77,9 @@ final class MeadowTheme: Theme {
         static let snowMelting: Float = 1500
         /// A change of the settled snow smaller than this is not written.
         static let snowThreshold: Float = 0.01
+        /// How much faster the clouds drift per unit of wind above 0.5: a
+        /// storm's (1) drive them 3.5 times as fast as a calm day's.
+        static let cloudHurry: Float = 5
     }
 
     /// The weather to show; a change fades in over `Tuning.weatherFade`.
@@ -121,6 +127,7 @@ final class MeadowTheme: Theme {
     private let orbColorUniform = SKUniform(name: "u_orb_color", vectorFloat3: .zero)
     private let orbHaloUniform = SKUniform(name: "u_orb_halo", vectorFloat4: .zero)
     private let weatherUniform = SKUniform(name: "u_weather", vectorFloat4: .zero)
+    private let driftUniform = SKUniform(name: "u_drift", vectorFloat4: .zero)
     private let mistUniform = SKUniform(name: "u_mist", vectorFloat3: .zero)
     /// The sun or the moon, as last worked out; nil before the first.
     private var orb: MeadowOrb?
@@ -138,6 +145,14 @@ final class MeadowTheme: Theme {
     /// A thunderstorm's flashes; `strike` starts one now.
     let lightning = MeadowLightning()
     private var obstacles: [CGRect] = []
+    /// The clouds' textures' width, in art pixels; how much faster than on
+    /// a calm day they drift; and where their drift starts, in art pixels,
+    /// near and far, so a change of pace or the wrap of `u_t` never moves them.
+    private var cloudWidth = 1
+    private var cloudPace: Double = 1
+    private var cloudOffsets = SIMD2<Double>(0, 0)
+    /// `u_t` as last written.
+    private var cycleTime: Double = 0
 
     func build(in scene: SKScene) {
         let size = scene.size
@@ -145,6 +160,11 @@ final class MeadowTheme: Theme {
         rows = Int((size.height / Tuning.pixel).rounded(.up))
         let backdrop = MeadowBackdrop(width: columns, height: rows)
         let clouds = MeadowClouds(columns: columns, rows: rows)
+        cloudWidth = clouds.width
+        cloudPace = 1
+        cloudOffsets = .zero
+        cycleTime = 0
+        writeDrift()
         lightning.build(columns: columns, rows: rows)
 
         let meadow = SKSpriteNode(texture: backdrop.background.texture())
@@ -163,7 +183,7 @@ final class MeadowTheme: Theme {
                 SKUniform(name: "u_clouds_deck", texture: clouds.deck.texture()),
                 SKUniform(name: "u_cloud_width", float: Float(clouds.width)),
                 SKUniform(name: "u_ground", float: Float(MeadowBackdrop.groundRow(height: rows))),
-                weatherUniform, mistUniform,
+                weatherUniform, mistUniform, driftUniform,
                 lightning.flashUniform, lightning.boltUniform,
                 skyTopUniform, skyHorizonUniform,
                 cloudShadeUniform, cloudLightUniform, cloudHighlightUniform,
@@ -198,7 +218,10 @@ final class MeadowTheme: Theme {
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // Wrapping keeps the shader's float precise for days; the drift and
         // the sway both loop over the period.
-        timeUniform.floatValue = Float(Double(time).truncatingRemainder(dividingBy: Tuning.period))
+        let cycle = Double(time).truncatingRemainder(dividingBy: Tuning.period)
+        timeUniform.floatValue = Float(cycle)
+        if cycle < cycleTime { timeWrapped() }
+        cycleTime = cycle
         followTheSun(time: time)
         followTheWeather(time: time)
         if obstacles != self.obstacles {
@@ -215,6 +238,39 @@ final class MeadowTheme: Theme {
         let flashing = lightning.update(time: Double(time))
         if flashing != veil.isFlashing { veil.isFlashing = flashing }
         return bending || fleeing || flashing
+    }
+
+    // MARK: - Clouds' drift
+
+    /// The clouds' speeds, in art pixels a second, at a calm day's pace:
+    /// the near ones cross their texture twice a period, the far ones and
+    /// the cover once.
+    private var calmCloudSpeeds: SIMD2<Double> {
+        SIMD2(2, 1) * Double(cloudWidth) / Tuning.period
+    }
+
+    /// Sets how much faster than on a calm day the clouds drift, moving
+    /// where their drift starts so they go on from where they are.
+    private func setCloudPace(_ pace: Double) {
+        guard pace != cloudPace else { return }
+        cloudOffsets += calmCloudSpeeds * (cloudPace - pace) * cycleTime
+        cloudPace = pace
+        writeDrift()
+    }
+
+    /// `u_t` went back to 0: the drift starts where it had come to.
+    private func timeWrapped() {
+        cloudOffsets += calmCloudSpeeds * cloudPace * Tuning.period
+        writeDrift()
+    }
+
+    private func writeDrift() {
+        let width = Double(cloudWidth)
+        cloudOffsets = SIMD2(cloudOffsets.x.truncatingRemainder(dividingBy: width),
+                             cloudOffsets.y.truncatingRemainder(dividingBy: width))
+        let speeds = calmCloudSpeeds * cloudPace
+        driftUniform.vectorFloat4Value = SIMD4(Float(speeds.x), Float(cloudOffsets.x),
+                                               Float(speeds.y), Float(cloudOffsets.y))
     }
 
     // MARK: - Time of day
@@ -259,10 +315,12 @@ final class MeadowTheme: Theme {
             mistUniform.vectorFloat3Value = self.palette.mist
             grass.settle(snow: snowCover * 0.75, color: Self.snow(in: self.palette))
         }
-        let weather = SIMD4<Float>(shown.cover, shownSnowCover, self.palette.haze, 0)
+        let weather = SIMD4<Float>(shown.cover, shownSnowCover, self.palette.haze, shown.wind * Float(wind.direction))
         if weatherUniform.vectorFloat4Value != weather { weatherUniform.vectorFloat4Value = weather }
         veil.show(shown, palette: self.palette)
         wind.strength = CGFloat(shown.wind)
+        // A strong wind hurries the clouds along.
+        setCloudPace(1 + Double(Tuning.cloudHurry * max(shown.wind - 0.5, 0)))
         lightning.intensity = shown.thunder
         // Rain shakes more leaves down; snow leaves none to fall.
         leaves.abundance = CGFloat((1 + 0.8 * shown.rain) * max(1 - 3 * shown.snow, 0))
@@ -350,8 +408,10 @@ final class MeadowTheme: Theme {
     /// crowns over it, both u_grid texels; u_clouds_near and u_clouds_far are
     /// u_cloud_width texels wide and as tall as the grid, a cloud's tone in
     /// their red channel; u_clouds_deck as wide, the grey cover's density in
-    /// red and its mottle in green. u_weather: the cloud cover, the settled
-    /// snow and the haze towards u_mist; u_ground the lawn's top row.
+    /// red and its mottle in green. u_drift: the near clouds' speed (art
+    /// pixels a second) and offset, then the far ones' and the cover's.
+    /// u_weather: the cloud cover, the settled snow, the haze towards u_mist
+    /// and the wind (its sign the way it blows); u_ground the lawn's top row.
     /// u_flash and u_bolt: `MeadowLightning`'s.
     private static let shaderSource = """
     #define PIXEL \(Double(Tuning.pixel))
@@ -437,9 +497,9 @@ final class MeadowTheme: Theme {
     }
 
     // Where a cloud texture is sampled: the clouds drift right by whole art
-    // pixels, crossing the texture `laps` times a period, and it wraps.
-    vec2 cloudCoord(vec2 cell, float laps, float t, float width, float rows) {
-        float drift = floor(t * width * laps / PERIOD);
+    // pixels, `speed` a second from `offset`, and the texture wraps.
+    vec2 cloudCoord(vec2 cell, float speed, float offset, float t, float width, float rows) {
+        float drift = floor(t * speed + offset);
         return vec2(fract((cell.x - drift + 0.5) / width), (cell.y + 0.5) / rows);
     }
 
@@ -482,7 +542,7 @@ final class MeadowTheme: Theme {
 
         // The grey cover, where its density passes what the cover asks: in
         // patches with a few clouds, a sheet overcast. Behind the cumulus.
-        vec4 deck = texture2D(u_clouds_deck, cloudCoord(cell, 1.0, u_t, u_cloud_width, u_grid.y));
+        vec4 deck = texture2D(u_clouds_deck, cloudCoord(cell, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
         float inside = deck.r - (1.0 - 0.78 * pow(u_weather.x, 1.5));
         float mottle = deck.g - 0.5;
         // Thin and lit at its edges, heavier where it is thick.
@@ -491,7 +551,7 @@ final class MeadowTheme: Theme {
         color = mix(color, deckColor, step(0.0, inside) * step(0.3, u_weather.x));
 
         // Far clouds, slower and hazier, then near ones.
-        vec4 far = texture2D(u_clouds_far, cloudCoord(cell, 1.0, u_t, u_cloud_width, u_grid.y));
+        vec4 far = texture2D(u_clouds_far, cloudCoord(cell, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
         color = mix(color, mix(cloudColor(far.r, cloudShade, cloudLight, cloudHighlight), sky, 0.3), step(0.5, far.a));
         // A bolt, in front of the far clouds and behind the near ones and the trees.
         if (u_flash.w > 0.5) {
@@ -504,7 +564,7 @@ final class MeadowTheme: Theme {
                 color = mix(color, boltColor, step(0.5, bolt.a) * (bolt.r > 0.5 ? 1.0 : 0.6));
             }
         }
-        vec4 near = texture2D(u_clouds_near, cloudCoord(cell, 2.0, u_t, u_cloud_width, u_grid.y));
+        vec4 near = texture2D(u_clouds_near, cloudCoord(cell, u_drift.x, u_drift.y, u_t, u_cloud_width, u_grid.y));
         color = mix(color, cloudColor(near.r, cloudShade, cloudLight, cloudHighlight), step(0.5, near.a));
 
         vec4 still = texture2D(u_texture, (cell + 0.5) / u_grid);
@@ -519,10 +579,16 @@ final class MeadowTheme: Theme {
         color = mix(color, flashed(shade(ground, u_tint, u_desaturation, u_mist, u_weather.z), u_flash.y, u_tint), step(0.5, still.a));
 
         // The breeze: crowns sway more the higher they reach, by whole art
-        // pixels so the leaves stay crisp.
+        // pixels so the leaves stay crisp. A strong wind swings them wider,
+        // bends them the way it blows in gusts sweeping along the row, and
+        // shakes them.
         float weight = clamp((v - 0.15) / 0.35, 0.0, 1.0);
-        float sway = weight * (0.9 * sin(u_t * W * 131.0 + cell.y * 0.05 + cell.x * 0.012)
-                             + 0.45 * sin(u_t * W * 337.0 + cell.x * 0.07 + cell.y * 0.03));
+        float strong = clamp((abs(u_weather.w) - 0.5) * 2.0, 0.0, 1.0);
+        float downwind = u_weather.w < 0.0 ? -1.0 : 1.0;
+        float sway = weight * ((1.0 + 1.2 * strong) * (0.9 * sin(u_t * W * 131.0 + cell.y * 0.05 + cell.x * 0.012)
+                                                       + 0.45 * sin(u_t * W * 337.0 + cell.x * 0.07 + cell.y * 0.03))
+                             + strong * downwind * (1.3 + 1.1 * sin(u_t * W * 71.0 - downwind * cell.x * 0.02))
+                             + strong * 0.6 * sin(u_t * W * 613.0 + cell.x * 0.09 + cell.y * 0.13));
         vec2 leafCell = cell - vec2(floor(sway + 0.5), 0.0);
         vec4 leaf = texture2D(u_foliage, (leafCell + 0.5) / u_grid);
         // Settled snow on the crowns: a cap where the sky is just above, one

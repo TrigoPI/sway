@@ -23,6 +23,8 @@ final class MeadowVeil {
         /// down: in still air and in a storm. Snow drifts further.
         static let slant: (calm: Float, storm: Float) = (0.12, 1.0)
         static let snowSlant: Float = 1.3
+        /// How much more a gale (wind past 0.6) slants it, per unit of wind.
+        static let gale: Float = 0.8
     }
 
     private let node = SKSpriteNode(color: .clear, size: .zero)
@@ -65,7 +67,9 @@ final class MeadowVeil {
         updateHidden()
         guard isVeiled else { return }
         let wind = min(max(weather.wind, 0), 1)
+        // A strong wind slants the rain further still.
         let slant = Tuning.slant.calm + (Tuning.slant.storm - Tuning.slant.calm) * wind
+            + Tuning.gale * max(wind - 0.6, 0)
         // Snapped to eighths, so the streaks' steps stay regular.
         let snapped = (slant * 8).rounded() / 8
         set(precipitationUniform, SIMD4(weather.rain, weather.snow, snapped, weather.drizzle))
