@@ -7,11 +7,12 @@ import simd
 /// passes the amounts, written when they change, and the time.
 ///
 /// - Rain falls in streaks one art pixel wide, in three layers (near ones
-///   longer, brighter and faster), slanted by the wind; a drizzle is finer
-///   and shorter. Drops splash on the lawn.
+///   longer, brighter and faster), slanted by the wind; a drizzle is finer,
+///   shorter, paler and denser. Drops splash on the lawn.
 /// - Snow falls in flakes of one or two art pixels, slower, swaying.
-/// - Fog rises from the ground and lies between the trees, thinning
-///   upwards in dithered steps, and drifts.
+/// - Fog rises from the ground and lies between the trees in banks of a few
+///   flat levels with crisp, billowing tops, a checker one art pixel high
+///   where two meet, and drifts.
 /// - A lightning flash (`u_flash`, `MeadowLightning`'s) lights the rain and
 ///   lifts everything behind it, the grass and the leaves included.
 ///
@@ -96,8 +97,9 @@ final class MeadowVeil {
         change(slant: snapped, at: time)
         set(precipitationUniform, SIMD4(weather.rain, weather.snow, 0, weather.drizzle))
         set(fogUniform, SIMD4(palette.mist, weather.fog))
-        // Rain catches the light of the sky; snow is the palest thing in the scene.
-        let light = simd_mix(palette.mist, SIMD3(repeating: 1), SIMD3(repeating: 0.25))
+        // Rain catches the light of the sky, a drizzle's finer drops more of it;
+        // snow is the palest thing in the scene.
+        let light = simd_mix(palette.mist, SIMD3(repeating: 1), SIMD3(repeating: 0.25 + 0.2 * weather.drizzle))
         set(rainColorUniform, light)
         // Still pale at night, when the mist is dark.
         let snow = simd_min(simd_max(palette.mist * 1.25 + 0.08, SIMD3(0.34, 0.38, 0.50)), SIMD3(repeating: 1))
@@ -168,12 +170,11 @@ final class MeadowVeil {
         #define SNOW_SEG 12.0
         #define SNOW_REPEAT 150.0
         #define SNOW_LANE 8.0
+        #define FOG_LEVELS 4.0
 
+        // Its low bits are coarse in single precision, so a hash can come out
+        // exactly 0: odds are tested with `h < odds`, never `h <= odds`.
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-
-        // A 4×4 ordered dither, 0..<1.
-        float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
-        float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a) + 0.03125; }
 
         #define FLASH vec3(0.86, 0.90, 1.0)
 
@@ -197,7 +198,7 @@ final class MeadowVeil {
             float h = hash(vec2(lane * 1.37 + salt, mod(seg, RAIN_REPEAT) + salt * 3.1));
             float at = w - seg * RAIN_SEG;
             float start = floor(fract(h * 157.0) * (RAIN_SEG - len));
-            return step(h, odds) * step(start, at) * step(at, start + len - 1.0);
+            return (1.0 - step(odds, h)) * step(start, at) * step(at, start + len - 1.0);
         }
 
         // 1 where a flake of one layer of snow lies: one per lane and segment
@@ -214,7 +215,22 @@ final class MeadowVeil {
             float sway = floor(1.6 * sin(t * W * (500.0 + floor(fract(h * 71.0) * 300.0)) + h * 40.0) + 0.5);
             float x = across - lane * SNOW_LANE - 2.0 - floor(fract(h * 37.0) * (SNOW_LANE - 5.0)) - sway;
             float y = w - seg * SNOW_SEG - 1.0 - floor(fract(h * 113.0) * (SNOW_SEG - 3.0));
-            return step(h, odds) * step(0.0, x) * step(x, size - 1.0) * step(0.0, y) * step(y, size - 1.0);
+            return (1.0 - step(odds, h)) * step(0.0, x) * step(x, size - 1.0) * step(0.0, y) * step(y, size - 1.0);
+        }
+
+        // The fog's level at a cell, 0 to FOG_LEVELS - 1: thick on the ground, a
+        // bank between the trees, a little everywhere. The levels' tops
+        // billow, big rounded swells and small ones on them, and drift, by
+        // whole art pixels.
+        float fogLevel(vec2 cell, float rows, float t, float thick) {
+            float v = (cell.y + 0.5) / rows;
+            float billows = 0.05 * abs(sin(cell.x * 0.022 + t * W * 20.0))
+                          + 0.022 * abs(sin(cell.x * 0.071 - t * W * 47.0))
+                          + 0.01 * sin(cell.x * 0.013 + t * W * 7.0);
+            float rolled = v - billows * (1.0 - 0.6 * v);
+            float fog = thick * (0.82 * (1.0 - smoothstep(0.0, 0.45, rolled))
+                                 + 0.22 * exp(-pow((rolled - 0.24) / 0.09, 2.0)) + 0.16);
+            return floor(clamp(fog, 0.0, 1.0) * FOG_LEVELS * 0.999);
         }
 
         // A splash on the lawn: a drop's pixel and two thrown up beside it,
@@ -226,40 +242,35 @@ final class MeadowVeil {
                 vec2 offset = i == 0 ? vec2(0.0) : vec2(i == 1 ? 1.0 : -1.0, -1.0);
                 vec2 base = cell + offset;
                 float h = hash(base * vec2(0.71, 1.93) + vec2(mod(tick, 977.0) * 0.137, mod(tick, 977.0) * 0.291));
-                s = max(s, step(h, odds) * step(base.y, ground - 1.0));
+                s = max(s, (1.0 - step(odds, h)) * step(base.y, ground - 1.0));
             }
             return s;
         }
 
         void main() {
             vec2 cell = floor(v_tex_coord * u_size / PIXEL);
-            float v = (cell.y + 0.5) / u_grid.y;
             float rain = u_precip.x;
             float snow = u_precip.y;
             float fine = u_precip.w;
 
-            // Fog: thick on the ground, a band between the trees, a little
-            // everywhere; wisps drift across it.
-            float fog = u_fog.w * (0.82 * (1.0 - smoothstep(0.0, 0.45, v))
-                                   + 0.22 * exp(-pow((v - 0.24) / 0.09, 2.0)) + 0.18);
-            float wisp = sin(cell.x * 0.03 + u_t * W * 40.0 + 1.2 * sin(cell.y * 0.11 + u_t * W * 23.0))
-                       * sin(cell.x * 0.017 - u_t * W * 15.0 + cell.y * 0.05);
-            fog = clamp(fog * (1.0 + 0.15 * wisp), 0.0, 0.92);
-            // In steps of a fifth, dithered where two meet.
-            float level = fog * 5.0;
-            float fogAlpha = (floor(level) + step(bayer4(cell), fract(level))) / 5.0;
+            // Fog: in FOG_LEVELS flat levels, a checker one art pixel high
+            // where two meet.
+            float level = fogLevel(cell, u_grid.y, u_t, u_fog.w);
+            float above = fogLevel(cell + vec2(0.0, 1.0), u_grid.y, u_t, u_fog.w);
+            float checker = mod(cell.x + cell.y, 2.0);
+            float fogAlpha = (above != level ? mix(level, above, checker) : level) / (FOG_LEVELS - 1.0) * 0.92;
 
             // Rain: near streaks long and bright, far ones short and faint; a
-            // drizzle's streaks are shorter, fainter and more of them.
-            float lenScale = 1.0 - 0.6 * fine;
+            // drizzle's streaks are shorter, paler and many more.
+            float lenScale = 1.0 - 0.45 * fine;
             float drops = 0.0;
-            drops = max(drops, (0.30 + 0.1 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 70.0, max(floor(4.0 * lenScale), 2.0),
-                                                 rain * (0.10 + 0.3 * fine), 3.0));
-            drops = max(drops, (0.42 + 0.1 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 110.0, max(floor(6.0 * lenScale), 2.0),
-                                                 rain * (0.07 + 0.2 * fine), 17.0));
-            drops = max(drops, 0.58 * rainLayer(cell, u_t, u_slant, u_grid.y, 160.0, max(floor(9.0 * lenScale), 2.0),
-                                                 rain * (0.05 + 0.06 * fine), 41.0));
-            drops = max(drops, 0.6 * splash(cell, u_t, rain * 0.004 * (1.0 - 0.5 * fine), u_ground));
+            drops = max(drops, (0.30 + 0.2 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 70.0, max(floor(4.0 * lenScale), 2.0),
+                                                 rain * (0.10 + 0.4 * fine), 3.0));
+            drops = max(drops, (0.42 + 0.2 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 110.0, max(floor(6.0 * lenScale), 2.0),
+                                                 rain * (0.07 + 0.3 * fine), 17.0));
+            drops = max(drops, (0.58 + 0.1 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 160.0, max(floor(9.0 * lenScale), 2.0),
+                                                 rain * (0.05 + 0.1 * fine), 41.0));
+            drops = max(drops, 0.6 * splash(cell, u_t, rain * 0.004 * (1.0 - 0.3 * fine), u_ground));
 
             // Snow: big near flakes, small far ones, slower the further.
             vec4 snowSlants = vec4(u_slant.xy * \(Double(Tuning.snowSlant)) - 0.1, u_slant.zw);
