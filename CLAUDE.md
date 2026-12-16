@@ -42,6 +42,12 @@ macOS 14+, universal (arm64 + x86_64).
       blade drawn another way.
     - `MouseStir.swift` — how much a moving mouse stirs a theme: rises with
       its speed, fades once it slows (Space's lens, Forest's parting leaves).
+    - `Fireflies.swift` — fireflies (and optional glowing moths) that drift
+      and blink in an area, keep clear of the icons and scatter from a moving
+      mouse; only fleeing ones ask for the full frame rate. `Fireflies.Look`
+      sets what differs per theme (area, density, moths, blend mode);
+      `setIntensity` thins and dims them, and hides them at 0. Used by Forest
+      and Meadow.
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -101,10 +107,9 @@ macOS 14+, universal (arm64 + x86_64).
       (on loops of `u_t`) and part it around a moving mouse, and twinkles
       what glows: glowing things are the only texels above
       `ForestBackdrop.Tuning.glowLuminance`, so keep other colours under it.
-    - `Forest/ForestArt.swift`, `Fireflies.swift`, `IconButterflies.swift` — the
-      Forest theme's sprites, drawn once and packed in one atlas: fireflies
-      and glowing moths that drift, keep clear of the icons and scatter from
-      a moving mouse, and glowing butterflies looping around each icon
+    - `Forest/ForestArt.swift`, `IconButterflies.swift` — the Forest theme's
+      sprites, drawn once and packed in one atlas: the shared fireflies and
+      glowing moths (`Fireflies.Look.forest`), and glowing butterflies looping around each icon
       (seeded by its frame), flapping by swapping textures.
     - `Forest/GlowingPlants.swift` — glowing plants on the lawn in the middle
       (between the bushes and the ferns, off `ForestBackdrop.path`), each a
@@ -126,6 +131,15 @@ macOS 14+, universal (arm64 + x86_64).
       on screen in front, faded under an icon), and leaves detaching from the
       crowns (`MeadowBackdrop.canopy`), tumbling by swapping textures, carried
       by the wind and fading on the lawn; they drift at the idle frame rate.
+    - `Meadow/SunClock.swift`, `MeadowPalette.swift`, `MeadowOrb.swift`,
+      `MeadowFireflies.swift` — the day/night cycle on the Mac's clock. The
+      sun's elevation (real with a coordinate, from fixed sunrise/sunset
+      hours without) picks a palette (sky, clouds, a desaturation and tint
+      for the scene, a tint for the sprites, stars, fireflies), applied about
+      every 30 s of wall time, never per frame. The shader draws the sun or
+      the moon (with its phase) on an arc and the stars; fireflies come out
+      at night over the lawn. `SWAY_TIME=HH:MM` fixes the clock and
+      `SWAY_TIME_SPEED=n` runs it n times faster, to check any hour.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
