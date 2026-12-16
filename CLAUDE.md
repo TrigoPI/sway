@@ -186,10 +186,20 @@ macOS 14+, universal (arm64 + x86_64).
       `SWAY_MEADOW_EVENT=birds|butterflies|shootingStar|rainbow` starts one
       at launch.
     - `Ocean/OceanTheme.swift` — the open sea in pixel art, seen from the
-      side and from well under the surface, which never shows, in one
-      `PixelatedLayer` like the Pond. One shader draws the water in flat bands
+      side and from well under the surface, which never shows. The water is
+      in one `PixelatedLayer` like the Pond: one shader draws it in flat bands
       darkening with depth (dithered on the art pixel grid) and light
-      shimmering in the top band, on loops of `u_t`.
+      shimmering in the top band, on loops of `u_t`. The fish are **not** in
+      that layer (there they could only step by whole art pixels, which
+      reads as a staircase): they are drawn at the screen's resolution, their
+      art scaled up with `.nearest`, and glide by device pixels.
+    - `Ocean/OceanFish.swift` — the Ocean's kinds of fish, one school per kind,
+      each on its own layer of depth (back to front: anchovies, sardines,
+      anthias, chromis, fusiliers): farther is smaller, slower and faded
+      towards the water. Each kind is drawn from rows of characters, once per
+      livery (palette) and per tilt; a climbing or diving fish shows a frame
+      sheared column by column, never a rotated sprite, so its pixels stay
+      square. All frames share one atlas.
     - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
       alignment, cohesion), seen from the side: mostly level, wrapping
       around out of sight horizontally, kept in a band of depth. Neighbours
@@ -197,11 +207,13 @@ macOS 14+, universal (arm64 + x86_64).
       arrays (no allocation), and a fish heeds only its 7 closest; state is
       struct-of-arrays of `SIMD2<Float>`. The theme steps it at a fixed
       20 Hz whatever the frame rate and draws each fish between its last
-      two steps, snapped to the art pixel grid, writing a sprite only when
-      its pixel, facing or tilt changes. Threats (the moving mouse) frighten,
-      and fright spreads from fish to fish. `SWAY_OCEAN_BOIDS=n` sets the
-      number of fish, to measure: a step costs about 0.3 ms at 300 fish and
-      1 ms at 1000.
+      two steps, on a device pixel, writing a sprite only when its device
+      pixel, facing or tilt frame changes. A school may start as several
+      loose groups. Threats (the moving mouse) frighten, and fright spreads
+      from fish to fish. `SWAY_OCEAN_BOIDS=n` sets the number of fish in
+      all, shared between the kinds, to measure: a step costs about 0.3 ms
+      at 300 fish and 1 ms at 1000; at the default 380 the theme idles at
+      about 3% of a core.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its

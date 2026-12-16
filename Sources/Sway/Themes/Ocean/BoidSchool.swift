@@ -99,26 +99,38 @@ final class BoidSchool {
     private var nearIndex: [Int32]
     private var nearDistance: [Float]
 
+    /// - Parameter groups: how many loose schools the fish start in, each
+    ///   somewhere along the band and swimming its own way.
     init(count: Int, band: (minX: Float, maxX: Float, minY: Float, maxY: Float),
-         tuning: Tuning = Tuning(), seed: UInt64) {
+         tuning: Tuning = Tuning(), groups: Int = 1, seed: UInt64) {
         self.count = count
         self.band = band
         self.tuning = tuning
         var random = SeededRandom(seed: seed)
-        // Start as one loose school, swimming the same way.
-        let center = SIMD2<Float>(Float.random(in: band.minX...band.maxX, using: &random),
-                                  (band.minY + band.maxY) / 2)
-        let heading: Float = Bool.random(using: &random) ? 0 : .pi
-        let spread = SIMD2<Float>(Float(count).squareRoot() * 9, (band.maxY - band.minY) * 0.2)
-        positions = (0..<count).map { _ in
-            center + SIMD2(Float.random(in: -1...1, using: &random), Float.random(in: -1...1, using: &random)) * spread
+        let groups = max(groups, 1)
+        let height = band.maxY - band.minY
+        let starts: [(center: SIMD2<Float>, heading: Float)] = (0..<groups).map { group in
+            // Spread along the band, a group to each slice, so they start apart.
+            let slice = (band.maxX - band.minX) / Float(groups)
+            let x = band.minX + slice * (Float(group) + Float.random(in: 0.2...0.8, using: &random))
+            let y = band.minY + height * Float.random(in: 0.3...0.7, using: &random)
+            return (SIMD2(x, y), Bool.random(using: &random) ? 0 : .pi)
         }
+        let perGroup = Float(count) / Float(groups)
+        let spread = SIMD2<Float>(perGroup.squareRoot() * tuning.separationRadius * 0.6, height * 0.15)
+        var positions: [SIMD2<Float>] = []
+        var velocities: [SIMD2<Float>] = []
+        for index in 0..<count {
+            let start = starts[index % groups]
+            positions.append(start.center + SIMD2(Float.random(in: -1...1, using: &random),
+                                                  Float.random(in: -1...1, using: &random)) * spread)
+            let angle = start.heading + Float.random(in: -0.3...0.3, using: &random)
+            velocities.append(SIMD2(cos(angle), sin(angle) * 0.3) * tuning.cruiseSpeed)
+        }
+        self.positions = positions
         previous = positions
         nextPositions = positions
-        velocities = (0..<count).map { _ in
-            let angle = heading + Float.random(in: -0.3...0.3, using: &random)
-            return SIMD2(cos(angle), sin(angle) * 0.3) * tuning.cruiseSpeed
-        }
+        self.velocities = velocities
         fright = Array(repeating: 0, count: count)
         nextFright = fright
         phases = (0..<count).map { _ in Float.random(in: 0...(2 * .pi), using: &random) }

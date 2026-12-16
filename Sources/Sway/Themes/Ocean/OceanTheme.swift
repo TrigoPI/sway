@@ -6,14 +6,17 @@ import simd
 /// surface, which never shows: water darkening with depth in a few flat bands,
 /// light shimmering in the shallower water at the top.
 ///
-/// Everything is pixelated as a whole by a `PixelatedLayer`, as in the Pond,
-/// so the water's shader runs once per art pixel and what swims in it stays
-/// on the same grid.
+/// The water is pixelated as a whole by a `PixelatedLayer`, as in the Pond,
+/// so its shader runs once per art pixel. The fish are not: inside that layer
+/// they could only move by whole art pixels, which reads as a staircase. They
+/// are drawn at the screen's resolution instead, their art scaled up with
+/// `.nearest` so it stays blocky, and glide by device pixels.
 ///
-/// The fish are boids (`BoidSchool`), stepped at a fixed `Tuning.stepRate`
+/// The fish are boids (`BoidSchool`), one school per kind (`OceanFish`),
+/// each on its own layer of depth, stepped at a fixed `Tuning.stepRate`
 /// whatever the frame rate, and drawn between their last two steps. A fish's
-/// sprite is only written when its art pixel, its facing or its tilt changes,
-/// so at the idle frame rate most frames write few nodes.
+/// sprite is only written when its device pixel, its facing or its tilt
+/// frame changes.
 final class OceanTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.07, blue: 0.15, alpha: 1)
 
@@ -29,30 +32,37 @@ final class OceanTheme: Theme {
         /// The most steps one frame may catch up on; past that the school
         /// slows instead of the frame taking longer.
         static let maxStepsPerFrame = 3
-        /// How many fish; `SWAY_OCEAN_BOIDS=n` overrides it, to measure.
-        static let fishCount = ProcessInfo.processInfo.environment["SWAY_OCEAN_BOIDS"].flatMap(Int.init) ?? 160
+        /// How many fish in all, shared between the kinds;
+        /// `SWAY_OCEAN_BOIDS=n` overrides it, to measure.
+        static let fishCount = ProcessInfo.processInfo.environment["SWAY_OCEAN_BOIDS"].flatMap(Int.init) ?? 380
         /// How far a moving mouse frightens fish, in points.
         static let mouseRadius: Float = 130
         /// How far beyond an icon area fish keep away, in points.
         static let iconMargin: CGFloat = 20
-        /// A fish's tilt is drawn in steps of this many radians.
-        static let tiltStep: Float = .pi / 18
-        /// The most a fish tilts up or down, in radians.
-        static let maxTilt: Float = .pi / 5
     }
 
-    /// Drawing order inside the pixelated layer.
+    /// Drawing order: the water inside the pixelated layer, the fish above it.
     private enum Layer {
         static let water: CGFloat = -1
+        /// The farthest kind's fish, in the scene; each nearer kind is one above.
         static let fish: CGFloat = 1
+    }
+
+    /// One kind's school and its sprites.
+    private struct Shoal {
+        let school: BoidSchool
+        let sprites: [SKSpriteNode]
+        /// Per livery, the tilt frames from diving to climbing.
+        let frames: [[SKTexture]]
+        /// What each sprite last showed: its device pixel, facing and tilt frame.
+        var drawn: [(cell: SIMD2<Int32>, facing: Int8, tilt: Int8)]
     }
 
     private let pixelated = PixelatedLayer(pixel: Tuning.pixel, bleed: Tuning.bleed)
     private let timeUniform = SKUniform(name: "u_t", float: 0)
-    private var school: BoidSchool?
-    private var fish: [SKSpriteNode] = []
-    /// What each sprite last showed: its art pixel, facing and tilt step.
-    private var drawn: [(cell: SIMD2<Int32>, facing: Int8, tilt: Int8)] = []
+    private var shoals: [Shoal] = []
+    private let fishNode = SKNode()
+    private weak var scene: SKScene?
     /// Time left over towards the next step, in seconds.
     private var pending: CGFloat = 0
     private var simulatedTime: Float = 0
@@ -79,20 +89,41 @@ final class OceanTheme: Theme {
         )
         pixelated.content.addChild(water)
 
-        let school = BoidSchool(
-            count: Tuning.fishCount,
-            band: (minX: 0, maxX: Float(size.width), minY: 0, maxY: Float(size.height)),
-            seed: 0x0CEA_0001
-        )
-        self.school = school
-        fish = (0..<school.count).map { _ in
-            let sprite = SKSpriteNode(color: NSColor(calibratedRed: 0.62, green: 0.78, blue: 0.84, alpha: 1),
-                                      size: CGSize(width: 12, height: 4))
-            sprite.zPosition = Layer.fish
-            pixelated.content.addChild(sprite)
-            return sprite
+        self.scene = scene
+        scene.addChild(fishNode)
+        let kinds = OceanFish.kinds
+        var images: [String: CGImage] = [:]
+        for kind in kinds {
+            let middle = (kind.band.lowerBound + kind.band.upperBound) / 2
+            images.merge(kind.images(water: Self.water(atHeight: middle))) { first, _ in first }
         }
-        drawn = Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: school.count)
+        let textures = Bitmap.atlas(images, filtering: .nearest)
+        let shareSum = kinds.reduce(0) { $0 + $1.share }
+        shoals = kinds.enumerated().map { layer, kind in
+            let count = max(Int((Double(Tuning.fishCount) * kind.share / shareSum).rounded()), 1)
+            let school = BoidSchool(
+                count: count,
+                band: (minX: 0, maxX: Float(size.width),
+                       minY: Float(size.height * kind.band.lowerBound),
+                       maxY: Float(size.height * kind.band.upperBound)),
+                tuning: kind.tuning(pixel: Tuning.pixel),
+                groups: kind.groups,
+                seed: 0x0CEA_0001 &+ UInt64(layer)
+            )
+            let frames = kind.liveries.indices.map { livery in
+                (-OceanFish.maxTilt...OceanFish.maxTilt).map { textures[kind.textureName(livery: livery, tilt: $0)]! }
+            }
+            let spriteSize = CGSize(width: CGFloat(kind.width) * Tuning.pixel,
+                                    height: CGFloat(kind.frameHeight) * Tuning.pixel)
+            let sprites = (0..<count).map { index in
+                let sprite = SKSpriteNode(texture: frames[index % frames.count][OceanFish.maxTilt], size: spriteSize)
+                sprite.zPosition = Layer.fish + CGFloat(layer)
+                fishNode.addChild(sprite)
+                return sprite
+            }
+            return Shoal(school: school, sprites: sprites, frames: frames,
+                         drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
+        }
         draw(alpha: 1)
         pixelated.refresh()
     }
@@ -112,7 +143,6 @@ final class OceanTheme: Theme {
         if mouse != nil, lastMouse != nil, mouse != lastMouse { mouseMoved = true }
         lastMouse = mouse
 
-        guard let school else { return false }
         let stepDuration = 1 / Tuning.stepRate
         pending += dt
         var steps = 0
@@ -125,8 +155,11 @@ final class OceanTheme: Theme {
             }
             mouseMoved = false
             simulatedTime += Float(stepDuration)
-            isActive = school.step(dt: Float(stepDuration), time: simulatedTime,
-                                   threats: threats, obstacles: self.obstacles)
+            for shoal in shoals {
+                let frightened = shoal.school.step(dt: Float(stepDuration), time: simulatedTime,
+                                                   threats: threats, obstacles: self.obstacles)
+                isActive = isActive || frightened
+            }
             pending -= stepDuration
             steps += 1
         }
@@ -136,27 +169,45 @@ final class OceanTheme: Theme {
         return isActive
     }
 
-    /// Places each fish between its last two steps, on the art pixel grid,
-    /// facing the way it swims and tilted as it climbs or dives; a sprite is
-    /// only written when one of those changes.
+    /// Places each fish between its last two steps, on a device pixel,
+    /// facing the way it swims and showing the tilt frame nearest its climb
+    /// or dive; a sprite is only written when one of those changes.
     private func draw(alpha: Float) {
-        guard let school else { return }
-        let pixel = Float(Tuning.pixel)
-        for index in fish.indices {
-            let position = school.position(of: index, at: alpha)
-            let velocity = school.velocities[index]
-            let cell = SIMD2<Int32>((position / pixel).rounded(.toNearestOrEven))
-            let facing: Int8 = velocity.x < 0 ? -1 : 1
-            let climb = atan2(velocity.y, abs(velocity.x))
-            let tilt = Int8((min(max(climb, -Tuning.maxTilt), Tuning.maxTilt) / Tuning.tiltStep).rounded())
-            let last = drawn[index]
-            guard cell != last.cell || facing != last.facing || tilt != last.tilt else { continue }
-            drawn[index] = (cell, facing, tilt)
-            let sprite = fish[index]
-            sprite.position = CGPoint(x: CGFloat(cell.x) * Tuning.pixel, y: CGFloat(cell.y) * Tuning.pixel)
-            sprite.xScale = CGFloat(facing)
-            sprite.zRotation = CGFloat(Float(tilt) * Tuning.tiltStep) * CGFloat(facing)
+        let scale = Float(scene?.view?.window?.backingScaleFactor ?? 2)
+        let maxTilt = Float(OceanFish.maxTilt)
+        for layer in shoals.indices {
+            let school = shoals[layer].school
+            let sprites = shoals[layer].sprites
+            let frames = shoals[layer].frames
+            for index in sprites.indices {
+                let position = school.position(of: index, at: alpha)
+                let velocity = school.velocities[index]
+                let cell = SIMD2<Int32>((position * scale).rounded(.toNearestOrEven))
+                let facing: Int8 = velocity.x < 0 ? -1 : 1
+                let slope = velocity.y / max(abs(velocity.x), 0.001)
+                let tilt = Int8(min(max((slope / Float(OceanFish.shearPerTilt)).rounded(), -maxTilt), maxTilt))
+                let last = shoals[layer].drawn[index]
+                guard cell != last.cell || facing != last.facing || tilt != last.tilt else { continue }
+                shoals[layer].drawn[index] = (cell, facing, tilt)
+                let sprite = sprites[index]
+                sprite.position = CGPoint(x: CGFloat(Float(cell.x) / scale), y: CGFloat(Float(cell.y) / scale))
+                if facing != last.facing { sprite.xScale = CGFloat(facing) }
+                if tilt != last.tilt {
+                    sprite.texture = frames[index % frames.count][Int(tilt) + OceanFish.maxTilt]
+                }
+            }
         }
+    }
+
+    /// The water's colour at a height, as a share of the screen's from the
+    /// bottom, without the shader's bands: what a far fish fades towards.
+    private static func water(atHeight height: CGFloat) -> (r: Double, g: Double, b: Double) {
+        let shallow = (0.13, 0.42, 0.52), middle = (0.05, 0.22, 0.36), deep = (0.02, 0.07, 0.15)
+        let shade = pow(Double(1 - min(max(height, 0), 1)), 0.8)
+        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (r: Double, g: Double, b: Double) {
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+        }
+        return shade < 0.5 ? mix(shallow, middle, shade * 2) : mix(middle, deep, shade * 2 - 1)
     }
 
     // MARK: - Shaders
