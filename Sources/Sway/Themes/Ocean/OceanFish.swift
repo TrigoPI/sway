@@ -27,6 +27,10 @@ struct OceanFish {
     let fog: Double
     /// Speeds and reach, relative to the nearest layer: farther looks slower.
     let pace: Float
+    /// Keys that glow, and their light: drawn in the body in the livery's
+    /// colour, and alone in `glowImages`, which are laid over the fish with
+    /// additive blending and never darkened by the night.
+    var glow: [Character: UInt32] = [:]
 
     /// Tilt frames run from `-maxTilt` (diving) to `maxTilt` (climbing).
     static let maxTilt = 2
@@ -42,6 +46,7 @@ struct OceanFish {
     var frameHeight: Int { height + 2 * shearPadding }
 
     func textureName(livery: Int, tilt: Int) -> String { "\(name)-\(livery)-\(tilt)" }
+    func glowTextureName(tilt: Int) -> String { "\(name)-glow-\(tilt)" }
 
     /// Their boid tuning, scaled to their size and pace.
     func tuning(pixel: CGFloat) -> BoidSchool.Tuning {
@@ -57,10 +62,17 @@ struct OceanFish {
         return tuning
     }
 
-    /// Every livery and tilt frame, named by `textureName`, faded towards `water`.
+    /// Every livery and tilt frame, named by `textureName`, faded towards
+    /// `water`, and the glow's frames, named by `glowTextureName`.
     func images(water: (r: Double, g: Double, b: Double)) -> [String: CGImage] {
         precondition(art.allSatisfy { $0.count == width }, "\(name): rows differ in length")
         var images: [String: CGImage] = [:]
+        if !glow.isEmpty {
+            let light = glow.mapValues { Pixel($0) }
+            for tilt in -Self.maxTilt...Self.maxTilt {
+                images[glowTextureName(tilt: tilt)] = frame(tilt: tilt, colours: light, skipping: true)
+            }
+        }
         for (livery, palette) in liveries.enumerated() {
             var faded: [Character: Pixel] = [:]
             for (key, hex) in palette {
@@ -71,24 +83,55 @@ struct OceanFish {
                 faded[key] = Pixel(channel(16, water.r) << 16 | channel(8, water.g) << 8 | channel(0, water.b))
             }
             for tilt in -Self.maxTilt...Self.maxTilt {
-                var canvas = PixelCanvas(width: width, height: frameHeight)
-                let middle = Double(width - 1) / 2
-                for (row, line) in art.enumerated() {
-                    for (x, key) in line.enumerated() where key != "." {
-                        guard let pixel = faded[key] else { preconditionFailure("\(name): no colour for \(key)") }
-                        // Facing right, the head is on the right: climbing lifts it.
-                        let shift = Int((Self.shearPerTilt * Double(tilt) * (Double(x) - middle)).rounded())
-                        canvas.set(x, shearPadding + height - 1 - row + shift, pixel)
-                    }
-                }
-                images[textureName(livery: livery, tilt: tilt)] = canvas.image()
+                images[textureName(livery: livery, tilt: tilt)] = frame(tilt: tilt, colours: faded, skipping: false)
             }
         }
         return images
     }
 
+    /// One tilt frame in `colours`; with `skipping`, keys without a colour
+    /// are left clear (the glow alone), else they are an error.
+    private func frame(tilt: Int, colours: [Character: Pixel], skipping: Bool) -> CGImage {
+        var canvas = PixelCanvas(width: width, height: frameHeight)
+        let middle = Double(width - 1) / 2
+        for (row, line) in art.enumerated() {
+            for (x, key) in line.enumerated() where key != "." {
+                guard let pixel = colours[key] else {
+                    if skipping { continue }
+                    preconditionFailure("\(name): no colour for \(key)")
+                }
+                // Facing right, the head is on the right: climbing lifts it.
+                let shift = Int((Self.shearPerTilt * Double(tilt) * (Double(x) - middle)).rounded())
+                canvas.set(x, shearPadding + height - 1 - row + shift, pixel)
+            }
+        }
+        return canvas.image()
+    }
+
     /// Back to front.
     static let kinds: [OceanFish] = [anchovy, sardine, anthias, chromis, fusilier]
+
+    /// Lanternfish, out only at night: they rise from the depths at dusk
+    /// and sink back at dawn. Dark, with a big silver eye and rows of
+    /// photophores glowing blue along the belly and one by the eye. Not in
+    /// `kinds`: the theme keeps their school apart.
+    static let lantern = OceanFish(
+        name: "lantern",
+        art: [
+            "t....dddd....",
+            "tt.ddddddddd.",
+            ".tdddddddEEdh",
+            ".tsssssssEess",
+            "tt.g.g.g.g.s.",
+            "t...g.g.g....",
+        ],
+        liveries: [
+            ["t": 0x2C4260, "d": 0x1C2A40, "s": 0x3E5674, "E": 0xA8C4D8, "e": 0x060C16,
+             "g": 0x2A4A66, "h": 0x2A4A66],
+        ],
+        share: 0, groups: 2, band: 0.14...0.66, fog: 0.15, pace: 0.75,
+        glow: ["g": 0x6CE4FF, "h": 0x9CF4FF]
+    )
 
     /// Tiny anchovies in large, far schools: green-blue backs, silver sides.
     static let anchovy = OceanFish(

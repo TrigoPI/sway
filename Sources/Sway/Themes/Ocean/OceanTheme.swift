@@ -51,6 +51,12 @@ final class OceanTheme: Theme {
         /// How far the rays slant at sunrise and sunset, in points across per
         /// point down; they hang straight down at noon.
         static let raySlant: Float = 0.45
+        /// Lanternfish: how many, how deep below the screen they wait by day
+        /// (as a share of its height), and their layer of depth (between the
+        /// anchovies and the sardines).
+        static let lanternCount = 45
+        static let lanternDepth: Float = 1.1
+        static let lanternLayer: CGFloat = 0.6
     }
 
     /// Drawing order: the water inside the pixelated layer, the fish above it.
@@ -66,8 +72,15 @@ final class OceanTheme: Theme {
         let sprites: [SKSpriteNode]
         /// Per livery, the tilt frames from diving to climbing.
         let frames: [[SKTexture]]
+        /// Its layer of depth, for how far predators reach it.
+        let layer: Int
+        /// The glow laid over each fish, if the kind glows, and its tilt frames.
+        var glows: [SKSpriteNode] = []
+        var glowFrames: [SKTexture] = []
         /// What each sprite last showed: its device pixel, facing and tilt frame.
         var drawn: [(cell: SIMD2<Int32>, facing: Int8, tilt: Int8)]
+        /// Out of sight and out of the night: neither stepped nor drawn.
+        var isAsleep = false
     }
 
     private let pixelated = PixelatedLayer(pixel: Tuning.pixel, bleed: Tuning.bleed)
@@ -85,6 +98,11 @@ final class OceanTheme: Theme {
     /// Scene time of the next look at the sun; nil before the first.
     private var nextPaletteCheck: CGFloat?
     private var shoals: [Shoal] = []
+    /// The lanternfish's shoal in `shoals`, and the schools predators hunt
+    /// (the day's: lanternfish may be far below).
+    private var lantern: Int?
+    private var huntedSchools: [BoidSchool] = []
+    private var night: Float = 0
     private var predators: OceanPredators?
     private let kelp = OceanKelp()
     private var bubbles: OceanBubbles?
@@ -126,10 +144,11 @@ final class OceanTheme: Theme {
             images.merge(kind.images(water: Self.water(atHeight: middle))) { first, _ in first }
         }
         images.merge(OceanPredators.images(water: Self.water(atHeight: 0.5))) { first, _ in first }
+        let lanternKind = OceanFish.lantern
+        images.merge(lanternKind.images(water: Self.water(atHeight: 0.4))) { first, _ in first }
         let textures = Bitmap.atlas(images, filtering: .nearest)
         let shareSum = kinds.reduce(0) { $0 + $1.share }
-        shoals = kinds.enumerated().map { layer, kind in
-            let count = max(Int((Double(Tuning.fishCount) * kind.share / shareSum).rounded()), 1)
+        func makeShoal(kind: OceanFish, count: Int, layer: Int, z: CGFloat) -> Shoal {
             let school = BoidSchool(
                 count: count,
                 band: (minX: 0, maxX: Float(size.width),
@@ -137,7 +156,7 @@ final class OceanTheme: Theme {
                        maxY: Float(size.height * kind.band.upperBound)),
                 tuning: kind.tuning(pixel: Tuning.pixel),
                 groups: kind.groups,
-                seed: 0x0CEA_0001 &+ UInt64(layer)
+                seed: 0x0CEA_0001 &+ UInt64(z * 10)
             )
             let frames = kind.liveries.indices.map { livery in
                 (-OceanFish.maxTilt...OceanFish.maxTilt).map { textures[kind.textureName(livery: livery, tilt: $0)]! }
@@ -146,13 +165,33 @@ final class OceanTheme: Theme {
                                     height: CGFloat(kind.frameHeight) * Tuning.pixel)
             let sprites = (0..<count).map { index in
                 let sprite = SKSpriteNode(texture: frames[index % frames.count][OceanFish.maxTilt], size: spriteSize)
-                sprite.zPosition = Layer.fish + CGFloat(layer)
+                sprite.zPosition = z
                 fishNode.addChild(sprite)
                 return sprite
             }
-            return Shoal(school: school, sprites: sprites, frames: frames,
-                         drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
+            var shoal = Shoal(school: school, sprites: sprites, frames: frames, layer: layer,
+                              drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
+            if !kind.glow.isEmpty {
+                shoal.glowFrames = (-OceanFish.maxTilt...OceanFish.maxTilt).map { textures[kind.glowTextureName(tilt: $0)]! }
+                shoal.glows = sprites.map { sprite in
+                    let glow = SKSpriteNode(texture: shoal.glowFrames[OceanFish.maxTilt], size: spriteSize)
+                    glow.blendMode = .add
+                    glow.zPosition = 0.01
+                    glow.alpha = 0
+                    sprite.addChild(glow)
+                    return glow
+                }
+            }
+            return shoal
         }
+        shoals = kinds.enumerated().map { layer, kind in
+            let count = max(Int((Double(Tuning.fishCount) * kind.share / shareSum).rounded()), 1)
+            return makeShoal(kind: kind, count: count, layer: layer, z: Layer.fish + CGFloat(layer))
+        }
+        huntedSchools = shoals.map(\.school)
+        shoals.append(makeShoal(kind: lanternKind, count: Tuning.lanternCount, layer: 1,
+                                z: Layer.fish + Tuning.lanternLayer))
+        lantern = shoals.count - 1
         kelp.build(in: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
                    water: { Self.water(atHeight: $0) }, timeUniform: timeUniform, lightUniform: raysUniform)
         predators = OceanPredators(textures: textures, parent: fishNode, size: size,
@@ -160,6 +199,9 @@ final class OceanTheme: Theme {
         bubbles = OceanBubbles(parent: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
                                water: { Self.water(atHeight: $0) })
         lookAtTheSun()
+        // Lanternfish start where the hour puts them: far below by day.
+        if let lantern { shoals[lantern].school.offset(by: SIMD2(0, shoals[lantern].school.lift)) }
+        wakeOrSleepLanterns()
         draw(alpha: 1)
         pixelated.refresh()
     }
@@ -196,10 +238,10 @@ final class OceanTheme: Theme {
             }
             mouseMoved = false
             simulatedTime += Float(stepDuration)
-            predators?.step(dt: Float(stepDuration), time: simulatedTime, schools: shoals.map(\.school))
-            for (layer, shoal) in shoals.enumerated() {
+            predators?.step(dt: Float(stepDuration), time: simulatedTime, schools: huntedSchools)
+            for shoal in shoals where !shoal.isAsleep {
                 var shoalThreats = threats
-                if let predator = predators?.threat(forLayer: layer) { shoalThreats.append(predator) }
+                if let predator = predators?.threat(forLayer: shoal.layer) { shoalThreats.append(predator) }
                 let frightened = shoal.school.step(dt: Float(stepDuration), time: simulatedTime,
                                                    threats: shoalThreats, obstacles: self.obstacles)
                 isActive = isActive || frightened
@@ -208,6 +250,7 @@ final class OceanTheme: Theme {
             steps += 1
         }
         if steps == Tuning.maxStepsPerFrame { pending = min(pending, stepDuration) }
+        if steps > 0 { wakeOrSleepLanterns() }
         // A predator crosses fast: the full frame rate keeps it smooth.
         isActive = isActive || predators?.isActive == true
         // The kelp swings back and settles once the mouse has gone.
@@ -225,7 +268,7 @@ final class OceanTheme: Theme {
         let scale = Float(scene?.view?.window?.backingScaleFactor ?? 2)
         predators?.draw(alpha: alpha, scale: scale)
         let maxTilt = Float(OceanFish.maxTilt)
-        for layer in shoals.indices {
+        for layer in shoals.indices where !shoals[layer].isAsleep {
             let school = shoals[layer].school
             let sprites = shoals[layer].sprites
             let frames = shoals[layer].frames
@@ -244,6 +287,9 @@ final class OceanTheme: Theme {
                 if facing != last.facing { sprite.xScale = CGFloat(facing) }
                 if tilt != last.tilt {
                     sprite.texture = frames[index % frames.count][Int(tilt) + OceanFish.maxTilt]
+                    if !shoals[layer].glows.isEmpty {
+                        shoals[layer].glows[index].texture = shoals[layer].glowFrames[Int(tilt) + OceanFish.maxTilt]
+                    }
                 }
             }
         }
@@ -282,6 +328,12 @@ final class OceanTheme: Theme {
         middleUniform.vectorFloat3Value = new.middle
         deepUniform.vectorFloat3Value = new.deep
         raysUniform.vectorFloat4Value = new.rays
+        night = new.night
+        if let lantern, let scene {
+            // By night they rise into view; by day they sink out of it.
+            shoals[lantern].school.lift = -Float(scene.size.height) * Tuning.lanternDepth * (1 - night)
+            for glow in shoals[lantern].glows { glow.alpha = CGFloat(night) }
+        }
         guard tintChanged else { return }
         let tint = NSColor(calibratedRed: CGFloat(new.tint.x), green: CGFloat(new.tint.y),
                            blue: CGFloat(new.tint.z), alpha: 1)
@@ -294,6 +346,24 @@ final class OceanTheme: Theme {
         predators?.setTint(tint)
         bubbles?.setTint(tint)
         kelp.tintUniform.vectorFloat3Value = new.tint
+    }
+
+    /// Hides the lanternfish once day has sent them all below the screen,
+    /// and shows them again as night falls, so by day they cost nothing.
+    private func wakeOrSleepLanterns() {
+        guard let lantern else { return }
+        let shoal = shoals[lantern]
+        if shoal.isAsleep {
+            guard night > 0 else { return }
+            shoals[lantern].isAsleep = false
+            for index in shoal.sprites.indices {
+                shoals[lantern].drawn[index] = (SIMD2(Int32.min, Int32.min), 0, Int8.min)
+                shoal.sprites[index].isHidden = false
+            }
+        } else if night == 0, shoal.school.highest < -Float(shoal.sprites.first?.size.height ?? 0) {
+            shoals[lantern].isAsleep = true
+            for sprite in shoal.sprites { sprite.isHidden = true }
+        }
     }
 
     /// Real seconds between two looks at the sun: `paletteInterval` of the

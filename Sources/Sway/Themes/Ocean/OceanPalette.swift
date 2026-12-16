@@ -17,6 +17,8 @@ struct OceanPalette: Equatable {
     var rays: SIMD4<Float>
     /// What the fish are multiplied by.
     var tint: SIMD3<Float>
+    /// 0 by day … 1 at night: how much of the night's life is out.
+    var night: Float
 
     /// The palette at a given elevation of the sun, in degrees.
     static func at(elevation: Double) -> OceanPalette {
@@ -42,7 +44,8 @@ struct OceanPalette: Equatable {
             middle: simd_mix(middle, other.middle, SIMD3(repeating: t)),
             deep: simd_mix(deep, other.deep, SIMD3(repeating: t)),
             rays: simd_mix(rays, other.rays, SIMD4(repeating: t)),
-            tint: simd_mix(tint, other.tint, SIMD3(repeating: t))
+            tint: simd_mix(tint, other.tint, SIMD3(repeating: t)),
+            night: night + (other.night - night) * t
         )
     }
 
@@ -54,6 +57,7 @@ struct OceanPalette: Equatable {
             simd_reduce_max(simd_abs(deep - other.deep)),
             simd_reduce_max(simd_abs(rays - other.rays)),
             simd_reduce_max(simd_abs(tint - other.tint)),
+            abs(night - other.night),
         ]
         return channels.contains { $0 > threshold }
     }
@@ -69,25 +73,25 @@ struct OceanPalette: Equatable {
                 shallow: SIMD3(0.04, 0.10, 0.19), middle: SIMD3(0.02, 0.05, 0.11),
                 deep: SIMD3(0.005, 0.015, 0.045),
                 rays: SIMD4(0.45, 0.58, 0.80, 0.25),
-                tint: SIMD3(0.32, 0.40, 0.58))),
+                tint: SIMD3(0.32, 0.40, 0.58), night: 1)),
             // The blue hour.
             Key(elevation: -5, palette: OceanPalette(
                 shallow: SIMD3(0.07, 0.19, 0.32), middle: SIMD3(0.03, 0.10, 0.20),
                 deep: SIMD3(0.01, 0.03, 0.08),
                 rays: SIMD4(0.50, 0.62, 0.85, 0.15),
-                tint: SIMD3(0.52, 0.60, 0.78))),
+                tint: SIMD3(0.52, 0.60, 0.78), night: 0.8)),
             // The low sun of dawn and dusk: warmer, rays golden.
             Key(elevation: 3, palette: OceanPalette(
                 shallow: SIMD3(0.20, 0.36, 0.42), middle: SIMD3(0.07, 0.18, 0.30),
                 deep: SIMD3(0.02, 0.06, 0.14),
                 rays: SIMD4(1.00, 0.80, 0.52, 0.65),
-                tint: SIMD3(0.92, 0.84, 0.76))),
+                tint: SIMD3(0.92, 0.84, 0.76), night: 0.1)),
             // Day: the water as drawn.
             Key(elevation: 18, palette: OceanPalette(
                 shallow: SIMD3(0.13, 0.42, 0.52), middle: SIMD3(0.05, 0.22, 0.36),
                 deep: SIMD3(0.02, 0.07, 0.15),
                 rays: SIMD4(0.72, 0.95, 1.00, 1),
-                tint: SIMD3(1, 1, 1))),
+                tint: SIMD3(1, 1, 1), night: 0)),
         ]
     }
 }

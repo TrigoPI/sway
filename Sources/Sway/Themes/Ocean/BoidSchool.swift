@@ -76,6 +76,9 @@ final class BoidSchool {
     let tuning: Tuning
     /// Where the school may swim: x spans the screen, y its band of depth.
     let band: (minX: Float, maxX: Float, minY: Float, maxY: Float)
+    /// How far the band is moved up (down if negative), in points: a school
+    /// that migrates swims towards its moved band at its own pace.
+    var lift: Float = 0
 
     private(set) var positions: [SIMD2<Float>]
     private var previous: [SIMD2<Float>]
@@ -156,6 +159,18 @@ final class BoidSchool {
     func position(of index: Int, at alpha: Float) -> SIMD2<Float> {
         simd_mix(previous[index], positions[index], SIMD2(repeating: alpha))
     }
+
+    /// Moves every fish at once, without swimming: to start a school away
+    /// from its band.
+    func offset(by delta: SIMD2<Float>) {
+        for i in 0..<count {
+            positions[i] += delta
+            previous[i] += delta
+        }
+    }
+
+    /// The highest fish's height, in points.
+    var highest: Float { positions.reduce(-.greatestFiniteMagnitude) { max($0, $1.y) } }
 
     /// Advances the school by one fixed step.
     /// - Parameter time: seconds, for the school's slow meander.
@@ -241,8 +256,8 @@ final class BoidSchool {
                 desire.y += wander * t.cruiseSpeed * 0.4
 
                 // Back into the band.
-                let below = band.minY + t.bandMargin - p.y
-                let above = p.y - (band.maxY - t.bandMargin)
+                let below = band.minY + lift + t.bandMargin - p.y
+                let above = p.y - (band.maxY + lift - t.bandMargin)
                 if below > 0 { desire.y += below / t.bandMargin * t.cruiseSpeed * 1.5 }
                 if above > 0 { desire.y -= above / t.bandMargin * t.cruiseSpeed * 1.5 }
 

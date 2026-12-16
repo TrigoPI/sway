@@ -200,7 +200,8 @@ macOS 14+, universal (arm64 + x86_64).
       clock, like the Meadow's: the sun's elevation (`SunClock`) picks the
       water's three colours, the rays' colour and strength (golden at dawn
       and dusk, faint moonlight at night) and a tint the fish and predators
-      are multiplied by (their colours are baked into their textures);
+      are multiplied by (their colours are baked into their textures), and
+      a `night` factor (0 by day … 1 at night) for the night's life;
       applied about every 30 s of wall time, never per frame, and the rays
       slant with the time of day. The place is `SWAY_LOCATION` or the city
       typed for the Meadow's weather, else fixed hours: the Ocean never asks
@@ -233,6 +234,14 @@ macOS 14+, universal (arm64 + x86_64).
       livery (palette) and per tilt; a climbing or diving fish shows a frame
       sheared column by column, never a rotated sprite, so its pixels stay
       square. All frames share one atlas.
+    - Lanternfish (`OceanFish.lantern`, kept out of `kinds`) — the night's
+      school, between the anchovies and the sardines: by day their band is
+      lifted below the screen (`BoidSchool.lift`), so at dusk they rise into
+      view at their own pace and sink at dawn; once all are below, they are
+      neither stepped nor drawn. Their photophores (`OceanFish.glow`) are a
+      child sprite per fish, additive and untinted, as bright as `night`.
+      Predators never target them. They cost about a point of a core at
+      night and nothing by day.
     - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
       alignment, cohesion), seen from the side: mostly level, wrapping
       around out of sight horizontally, kept in a band of depth. Neighbours
