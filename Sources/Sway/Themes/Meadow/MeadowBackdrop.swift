@@ -36,6 +36,9 @@ struct MeadowBackdrop {
 
     let background: PixelCanvas
     let foliage: PixelCanvas
+    /// For each column, the lowest and highest rows the crowns cover, or nil
+    /// where none do: where falling leaves may come from.
+    let canopy: [ClosedRange<Int>?]
 
     /// The lawn's top row, in art pixels from the bottom, on a grid this many rows tall.
     static func groundRow(height: Int) -> Int {
@@ -52,6 +55,11 @@ struct MeadowBackdrop {
         Self.drawCrowns(&foliage, layout)
         self.background = background
         self.foliage = foliage
+        canopy = (0..<foliage.width).map { x in
+            guard let top = (0..<foliage.height).reversed().first(where: { !foliage.isClear(x, $0) }),
+                  let bottom = (0..<foliage.height).first(where: { !foliage.isClear(x, $0) }) else { return nil }
+            return bottom...top
+        }
     }
 
     // MARK: - Layout

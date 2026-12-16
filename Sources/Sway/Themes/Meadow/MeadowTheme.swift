@@ -15,7 +15,8 @@ import simd
 /// whole art pixels too and loop on `u_t`, so the CPU only passes the time.
 ///
 /// Over the lawn stand tufts of grass (`MeadowGrass`), leaning in the wind
-/// (`MeadowWind`, which the theme owns) and brushed aside by a moving mouse.
+/// (`MeadowWind`, which the theme owns) and brushed aside by a moving mouse,
+/// and leaves fall from the crowns on the wind (`MeadowLeaves`).
 final class MeadowTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
@@ -42,6 +43,7 @@ final class MeadowTheme: Theme {
     /// What bends the grass; its strength turns a calm day into a storm.
     var wind = MeadowWind()
     private let grass = MeadowGrass()
+    private let leaves = MeadowLeaves()
     private var obstacles: [CGRect] = []
 
     func build(in scene: SKScene) {
@@ -75,8 +77,10 @@ final class MeadowTheme: Theme {
         )
         scene.addChild(meadow)
 
-        grass.build(in: scene, size: size, pixel: Tuning.pixel,
-                    lawnTop: MeadowBackdrop.groundRow(height: rows), zPosition: 0)
+        let lawnTop = MeadowBackdrop.groundRow(height: rows)
+        grass.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, zPosition: 0)
+        leaves.build(in: scene, size: size, pixel: Tuning.pixel, canopy: backdrop.canopy,
+                     lawnTop: lawnTop, zPosition: 0)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -88,6 +92,8 @@ final class MeadowTheme: Theme {
             grass.layOut(obstacles)
         }
         wind.advance(dt: dt)
+        // Leaves only drift: they never ask for the full frame rate.
+        _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
         return grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
     }
 

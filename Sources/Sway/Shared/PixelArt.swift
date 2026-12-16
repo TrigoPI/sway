@@ -39,6 +39,12 @@ struct PixelCanvas {
         bytes[index + 3] = pixel.a
     }
 
+    /// Whether nothing is drawn at a pixel; outside the canvas counts as clear.
+    func isClear(_ x: Int, _ y: Int) -> Bool {
+        guard x >= 0, x < width, y >= 0, y < height else { return true }
+        return bytes[((height - 1 - y) * width + x) * 4 + 3] == 0
+    }
+
     func image() -> CGImage {
         let data = CFDataCreate(nil, bytes, bytes.count)!
         return CGImage(

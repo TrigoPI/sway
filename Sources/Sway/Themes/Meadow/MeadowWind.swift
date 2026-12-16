@@ -39,15 +39,20 @@ struct MeadowWind {
         phase += dt / mix(Tuning.gustPeriod)
     }
 
-    /// The angle the wind gives a blade standing at `x`, in radians, in the
-    /// sense of `zRotation`: negative leans it to the right.
-    func lean(at x: CGFloat) -> CGFloat {
+    /// How hard a gust blows at `x` right now, 0 between gusts to 1 at the
+    /// crest of the strongest.
+    func gust(at x: CGFloat) -> CGFloat {
         // Gusts travel the way the wind blows; a slower, longer wave makes
         // some stronger than others.
         let along = phase - direction * x / Tuning.gustLength
         let crest = 0.5 + 0.5 * sin(2 * .pi * along)
         let swell = 0.55 + 0.45 * sin(2 * .pi * (along * 0.37 + 0.2))
-        let gust = crest * crest * crest * swell
-        return -direction * (mix(Tuning.steady) + mix(Tuning.gust) * gust)
+        return crest * crest * crest * swell
+    }
+
+    /// The angle the wind gives a blade standing at `x`, in radians, in the
+    /// sense of `zRotation`: negative leans it to the right.
+    func lean(at x: CGFloat) -> CGFloat {
+        -direction * (mix(Tuning.steady) + mix(Tuning.gust) * gust(at: x))
     }
 }
