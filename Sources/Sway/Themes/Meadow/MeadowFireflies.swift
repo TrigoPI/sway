@@ -6,7 +6,7 @@ extension Fireflies.Look {
     /// scene, so the night's tint never dims it.
     static let meadow = Fireflies.Look(
         seed: 0x3EAD_F1, density: 110, moths: 0,
-        area: { CGRect(x: 0, y: 0, width: $0.width, height: $0.height * 0.32) },
+        area: { CGRect(x: 0, y: 0, width: $0.width, height: $0.height * 0.40) },
         lowness: 1.6, edgeMargin: 28, blendMode: .add
     )
 }

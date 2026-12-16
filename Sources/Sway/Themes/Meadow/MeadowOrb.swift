@@ -15,7 +15,7 @@ struct MeadowOrb: Equatable {
         /// foot (behind the trees) to its top.
         static let left: Float = 0.08
         static let right: Float = 0.92
-        static let foot: Float = 0.28
+        static let foot: Float = 0.36
         static let top: Float = 0.86
         /// Radii, in art pixels.
         static let sunRadius: Float = 6.5

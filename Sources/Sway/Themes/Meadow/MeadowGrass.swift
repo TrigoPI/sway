@@ -18,19 +18,19 @@ final class MeadowGrass {
     enum Tuning {
         static let seed: UInt64 = 0x6_2A55
         /// Tufts per hundred points of screen width, and the most on one screen.
-        static let density: CGFloat = 14
-        static let maximumCount = 360
+        static let density: CGFloat = 20
+        static let maximumCount = 520
         /// Share of the tufts packed in the strip along the bottom, and its
         /// height in art pixels; the rest spread over the lawn, more of them
         /// nearer the front.
-        static let stripShare = 0.45
+        static let stripShare = 0.3
         static let stripRows = -2...3
         /// Variants drawn: plain tufts from short to tall, and tufts with a flower.
         static let plainVariants = 22
         static let plainHeights = 3...21
         static let flowerVariants = 6
         static let flowerHeights = 8...15
-        /// Chance that a tuft in the front half carries a flower.
+        /// Chance that a tuft below the lawn's far edge carries a flower.
         static let flowerChance = 0.09
         /// How far the tallest blade's tip leans, in art pixels, for a lean
         /// of one radian, per art pixel of its height.
@@ -87,16 +87,16 @@ final class MeadowGrass {
             // on the lawn, more often nearer the front.
             let row = Double.random(in: 0..<1, using: &random) < Tuning.stripShare
                 ? Int.random(in: Tuning.stripRows, using: &random)
-                : Int(Double(lawnTop - 1) * pow(.random(in: 0..<1, using: &random), 1.6))
+                : Int(Double(lawnTop - 1) * pow(.random(in: 0..<1, using: &random), 1.2))
             let column = Int.random(in: 0..<columns, using: &random)
             // Nearer the front, taller.
             let front = 1 - min(max(Double(row) / Double(max(lawnTop - 1, 1)), 0), 1)
             let variant: TuftVariant
-            if front > 0.5, Double.random(in: 0..<1, using: &random) < Tuning.flowerChance {
+            if front > 0.15, Double.random(in: 0..<1, using: &random) < Tuning.flowerChance {
                 variant = flowers.randomElement(using: &random)!
             } else {
                 let heights = Tuning.plainHeights
-                let wanted = (3 + 13 * front * front) * .random(in: 0.65...1.3, using: &random)
+                let wanted = (4.5 + 11.5 * pow(front, 1.4)) * .random(in: 0.65...1.3, using: &random)
                 let index = Int((wanted - Double(heights.lowerBound))
                                 / Double(heights.upperBound - heights.lowerBound) * Double(plain.count - 1))
                 variant = plain[min(max(index, 0), plain.count - 1)]
