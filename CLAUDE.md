@@ -59,6 +59,10 @@ macOS 14+, universal (arm64 + x86_64).
       sets what differs per theme (area, density, moths, blend mode);
       `setIntensity` thins and dims them, and hides them at 0. Used by Forest
       and Meadow.
+    - `SunClock.swift` — where the sun stands at a moment: real with a
+      coordinate, from fixed sunrise/sunset hours without; reads the wall
+      clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
+      Meadow.
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -145,9 +149,9 @@ macOS 14+, universal (arm64 + x86_64).
       on screen in front, faded under an icon), and leaves detaching from the
       crowns (`MeadowBackdrop.canopy`), tumbling by swapping textures, carried
       by the wind and fading on the lawn; they drift at the idle frame rate.
-    - `Meadow/SunClock.swift`, `MeadowPalette.swift`, `MeadowOrb.swift`,
+    - `Meadow/MeadowPalette.swift`, `MeadowOrb.swift`,
       `MeadowFireflies.swift` — the day/night cycle on the Mac's clock. The
-      sun's elevation (real with a coordinate, from fixed sunrise/sunset
+      sun's elevation (`SunClock`, in `Shared/`) (real with a coordinate, from fixed sunrise/sunset
       hours without) picks a palette (sky, clouds, a desaturation and tint
       for the scene, a tint for the sprites, stars, fireflies), applied about
       every 30 s of wall time, never per frame. The shader draws the sun or
