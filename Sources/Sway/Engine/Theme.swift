@@ -70,6 +70,7 @@ enum ThemeKind: String, CaseIterable {
     case space
     case forest
     case meadow
+    case ocean
 
     var title: String {
         switch self {
@@ -80,6 +81,7 @@ enum ThemeKind: String, CaseIterable {
         case .space: "Space"
         case .forest: "Forest"
         case .meadow: "Meadow"
+        case .ocean: "Ocean"
         }
     }
 
@@ -92,6 +94,7 @@ enum ThemeKind: String, CaseIterable {
         case .space: SpaceTheme()
         case .forest: ForestTheme()
         case .meadow: MeadowTheme()
+        case .ocean: OceanTheme()
         }
     }
 

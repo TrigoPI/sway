@@ -65,7 +65,7 @@ macOS 14+, universal (arm64 + x86_64).
       texel as a block. A clear sprite past the screen's edges (`bleed`) keeps
       the effect's frame still: when that frame changes, SpriteKit makes its
       render again, which costs several points of CPU. Call `refresh()` each
-      frame. Used by Pond.
+      frame. Used by Pond and Ocean.
     - `SunClock.swift` — where the sun stands at a moment: real with a
       coordinate, from fixed sunrise/sunset hours without; reads the wall
       clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
@@ -185,6 +185,11 @@ macOS 14+, universal (arm64 + x86_64).
       seeds mix in the launch's time, except while `SWAY_TIME` is set, and
       `SWAY_MEADOW_EVENT=birds|butterflies|shootingStar|rainbow` starts one
       at launch.
+    - `Ocean/OceanTheme.swift` — the open sea in pixel art, seen from the
+      side and from well under the surface, which never shows, in one
+      `PixelatedLayer` like the Pond. One shader draws the water in flat bands
+      darkening with depth (dithered on the art pixel grid) and light
+      shimmering in the top band, on loops of `u_t`.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
