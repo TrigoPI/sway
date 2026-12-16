@@ -131,8 +131,9 @@ macOS 14+, universal (arm64 + x86_64).
     - `Meadow/MeadowTheme.swift` + `MeadowBackdrop.swift` + `MeadowClouds.swift` —
       a sunny meadow in pixel art. One full-screen shader draws the sky in
       bands (its colours are uniforms, so a palette can drive them), two cloud
-      layers drawn once into textures twice the screen's width and shifted by
-      whole art pixels on a loop of `u_t`, the still layer and the tree crowns
+      layers drawn once into textures twice the screen's width and gliding
+      smoothly on a loop of `u_t` (sampled at each screen point, not each
+      cell, so they never step by whole art pixels), the still layer and the tree crowns
       swaying by whole art pixels. The trees do **not** part around the mouse.
     - `Meadow/MeadowWind.swift` — the wind the theme owns: a `strength`
       (0 calm … 1 storm) and a direction, gusts travelling across the screen;

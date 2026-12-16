@@ -19,8 +19,9 @@ import simd
 /// it later; the clouds (`MeadowClouds`), the still ground and trunks and the
 /// tree crowns (`MeadowBackdrop`) are textures drawn once at one texel per art
 /// pixel. The shader layers them: sky, far clouds, near clouds, the still
-/// layer, then the crowns shifted by whole art pixels to sway. Clouds drift by
-/// whole art pixels too and loop on `u_t`, so the CPU only passes the time.
+/// layer, then the crowns shifted by whole art pixels to sway. Clouds glide
+/// smoothly, sampled at each screen point rather than each cell, and loop on
+/// `u_t`, so the CPU only passes the time.
 ///
 /// Over the lawn stand tufts of grass (`MeadowGrass`), leaning in the wind
 /// (`MeadowWind`, which the theme owns) and brushed aside by a moving mouse,
@@ -498,11 +499,13 @@ final class MeadowTheme: Theme {
         return mix(color, mix(sun, moon, orb.w), step(r, radius));
     }
 
-    // Where a cloud texture is sampled: the clouds drift right by whole art
-    // pixels, `speed` a second from `offset`, and the texture wraps.
-    vec2 cloudCoord(vec2 cell, float speed, float offset, float t, float width, float rows) {
-        float drift = floor(t * speed + offset);
-        return vec2(fract((cell.x - drift + 0.5) / width), (cell.y + 0.5) / rows);
+    // Where a cloud texture is sampled: the clouds drift right `speed` art
+    // pixels a second from `offset`, and the texture wraps. `x` is the
+    // screen point in art pixels, not its cell, so a cloud's blocks glide
+    // smoothly between the grid's columns instead of stepping a whole art
+    // pixel at a time; rows stay on the grid.
+    vec2 cloudCoord(float x, float row, float speed, float offset, float t, float width, float rows) {
+        return vec2(fract((x - (t * speed + offset)) / width), (row + 0.5) / rows);
     }
 
     // A colour lifted by a lightning flash: brighter, and lit more the darker
@@ -515,7 +518,8 @@ final class MeadowTheme: Theme {
     }
 
     void main() {
-        vec2 cell = floor(v_tex_coord * u_size / PIXEL);
+        vec2 pos = v_tex_coord * u_size / PIXEL;
+        vec2 cell = floor(pos);
         float v = (cell.y + 0.5) / u_grid.y;
 
         // The sky in bands, lighter towards the horizon, dithered where two meet.
@@ -544,7 +548,7 @@ final class MeadowTheme: Theme {
 
         // The grey cover, where its density passes what the cover asks: in
         // patches with a few clouds, a sheet overcast. Behind the cumulus.
-        vec4 deck = texture2D(u_clouds_deck, cloudCoord(cell, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
+        vec4 deck = texture2D(u_clouds_deck, cloudCoord(pos.x, cell.y, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
         float inside = deck.r - (1.0 - 0.78 * pow(u_weather.x, 1.5));
         float mottle = deck.g - 0.5;
         // Thin and lit at its edges, heavier where it is thick.
@@ -553,7 +557,7 @@ final class MeadowTheme: Theme {
         color = mix(color, deckColor, step(0.0, inside) * step(0.3, u_weather.x));
 
         // Far clouds, slower and hazier, then near ones.
-        vec4 far = texture2D(u_clouds_far, cloudCoord(cell, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
+        vec4 far = texture2D(u_clouds_far, cloudCoord(pos.x, cell.y, u_drift.z, u_drift.w, u_t, u_cloud_width, u_grid.y));
         color = mix(color, mix(cloudColor(far.r, cloudShade, cloudLight, cloudHighlight), sky, 0.3), step(0.5, far.a));
         // A bolt, in front of the far clouds and behind the near ones and the trees.
         if (u_flash.w > 0.5) {
@@ -566,7 +570,7 @@ final class MeadowTheme: Theme {
                 color = mix(color, boltColor, step(0.5, bolt.a) * (bolt.r > 0.5 ? 1.0 : 0.6));
             }
         }
-        vec4 near = texture2D(u_clouds_near, cloudCoord(cell, u_drift.x, u_drift.y, u_t, u_cloud_width, u_grid.y));
+        vec4 near = texture2D(u_clouds_near, cloudCoord(pos.x, cell.y, u_drift.x, u_drift.y, u_t, u_cloud_width, u_grid.y));
         color = mix(color, cloudColor(near.r, cloudShade, cloudLight, cloudHighlight), step(0.5, near.a));
 
         vec4 still = texture2D(u_texture, (cell + 0.5) / u_grid);
