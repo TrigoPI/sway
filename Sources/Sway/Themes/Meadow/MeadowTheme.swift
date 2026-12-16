@@ -144,6 +144,7 @@ final class MeadowTheme: Theme {
     private let leaves = MeadowLeaves()
     private let fireflies = Fireflies(look: .meadow)
     private let birds = MeadowBirds()
+    private let butterflies = MeadowButterflies()
     private let veil = MeadowVeil()
     /// A thunderstorm's flashes; `strike` starts one now.
     let lightning = MeadowLightning()
@@ -203,6 +204,8 @@ final class MeadowTheme: Theme {
                      lawnTop: lawnTop, zPosition: 0)
         // High in the sky, where nothing else is drawn.
         birds.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0)
+        // Over the grass and the leaves.
+        butterflies.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0.6)
         // Over the grass and the leaves, which reach up to half a step.
         fireflies.build(in: scene, size: size, fireflies: Fireflies.textures(), moths: [],
                         pixel: Tuning.pixel, zPosition: 1)
@@ -218,7 +221,11 @@ final class MeadowTheme: Theme {
         shownOrb = nil
         lookAtTheSky(writingAll: true)
         nextPaletteCheck = nil
-        if MeadowEvent.launch == .birds { birds.sendFlock(wind: wind) }
+        switch MeadowEvent.launch {
+        case .birds: birds.sendFlock(wind: wind)
+        case .butterflies: butterflies.arrive()
+        case nil: break
+        }
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -240,6 +247,7 @@ final class MeadowTheme: Theme {
         // Leaves only drift: they never ask for the full frame rate.
         _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
         _ = birds.update(dt: dt, wind: wind)
+        _ = butterflies.update(dt: dt, wind: wind)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         let bending = grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
         // A flash needs the full frame rate for its half second.
@@ -341,6 +349,10 @@ final class MeadowTheme: Theme {
         let day = min(max((sunElevation + 2) / 8, 0), 1)
         let foul = max(min(shown.rain * 3, 1), min(shown.snow * 3, 1), shown.thunder, shown.fog)
         birds.welcome = CGFloat(day) * CGFloat((1 - foul) * (1 - 0.6 * shown.gloom))
+        // Butterflies want the sun well up, little cloud and a light wind.
+        let sunny = min(max((sunElevation - 4) / 10, 0), 1)
+        let calm = min(max((0.65 - shown.wind) / 0.2, 0), 1)
+        butterflies.welcome = CGFloat(sunny) * CGFloat((1 - foul) * (1 - 0.8 * shown.gloom) * calm)
     }
 
     /// Settled snow's colour in this light, as the grass needs it: already
@@ -409,6 +421,7 @@ final class MeadowTheme: Theme {
         grass.tint(tint)
         leaves.tint(tint)
         birds.tint(tint)
+        butterflies.tint(tint)
     }
 
     private func apply(_ orb: MeadowOrb) {
