@@ -54,7 +54,7 @@ final class OceanTheme: Theme {
         /// Lanternfish: how many, how deep below the screen they wait by day
         /// (as a share of its height), and their layer of depth (between the
         /// anchovies and the sardines).
-        static let lanternCount = 45
+        static let lanternCount = 30
         static let lanternDepth: Float = 1.1
         static let lanternLayer: CGFloat = 0.6
     }
