@@ -19,6 +19,8 @@ struct MeadowWeather: Equatable {
     var fog: Float = 0
     /// The wind's strength, 0 calm to 1 a storm.
     var wind: Float = 0.35
+    /// How much of a thunderstorm it is: darker clouds, and lightning.
+    var thunder: Float = 0
 
     enum Tuning {
         /// The lightest rain or snow drawn while it rains or snows at all.
@@ -39,8 +41,11 @@ struct MeadowWeather: Equatable {
         case .drizzle:
             rain = amount
             drizzle = 1
-        case .rain, .thunderstorm:
+        case .rain:
             rain = amount
+        case .thunderstorm:
+            rain = amount
+            thunder = amount
         case .snow:
             snow = amount
         }
@@ -69,6 +74,7 @@ struct MeadowWeather: Equatable {
         next.snow = toward(snow, target.snow)
         next.fog = toward(fog, target.fog)
         next.wind = toward(wind, target.wind)
+        next.thunder = toward(thunder, target.thunder)
         return next
     }
 }
@@ -104,6 +110,18 @@ extension MeadowPalette {
         p.cloudShade = toward(cloudShade, grey(0x8C96A4, 0x505A68, 0x9AA4B2), gloom)
         p.cloudLight = toward(cloudLight, grey(0xAEB8C4, 0x6A7482, 0xBCC4CE), gloom)
         p.cloudHighlight = toward(cloudHighlight, grey(0xC8D0D8, 0x848E9A, 0xD6DCE2), gloom)
+        // A thunderstorm's clouds are heavier still: dark, slate blue, their
+        // tops hardly lighter than their undersides.
+        let storm = weather.thunder
+        func stormy(_ c: SIMD3<Float>, _ amount: Float) -> SIMD3<Float> {
+            c * simd_mix(SIMD3<Float>(repeating: 1), SIMD3(0.62, 0.64, 0.72) * (1 - 0.2 * amount),
+                         SIMD3(repeating: storm))
+        }
+        p.skyTop = stormy(p.skyTop, 1)
+        p.skyHorizon = stormy(p.skyHorizon, 0.6)
+        p.cloudShade = stormy(p.cloudShade, 1)
+        p.cloudLight = stormy(p.cloudLight, 0.7)
+        p.cloudHighlight = stormy(p.cloudHighlight, 0.9)
         // Fog pales the sky, most of all low down.
         let misty = simd_mix(Self.rgb(0xC4CACC) * level, skyHorizon, SIMD3(repeating: keep))
         func fogged(_ c: SIMD3<Float>, _ amount: Float) -> SIMD3<Float> {
@@ -117,7 +135,7 @@ extension MeadowPalette {
         p.cloudHighlight = fogged(p.cloudHighlight, 0.9)
 
         // The scene: darker and cooler as it greys, greyer still in fog and snow.
-        let dim = 1 - 0.1 * gloom - 0.22 * rain - 0.04 * snow
+        let dim = 1 - 0.1 * gloom - 0.22 * rain - 0.04 * snow - 0.1 * storm
         let cool = simd_mix(SIMD3<Float>(1, 1, 1), SIMD3(0.92, 0.97, 1.05), SIMD3(repeating: max(gloom, fog)))
         p.tint = tint * cool * dim
         p.desaturation = min(desaturation + 0.3 * gloom + 0.1 * rain + 0.3 * fog + 0.15 * snow, 0.85)

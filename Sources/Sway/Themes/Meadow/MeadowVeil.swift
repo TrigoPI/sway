@@ -12,6 +12,8 @@ import simd
 /// - Snow falls in flakes of one or two art pixels, slower, swaying.
 /// - Fog rises from the ground and lies between the trees, thinning
 ///   upwards in dithered steps, and drifts.
+/// - A lightning flash (`u_flash`, `MeadowLightning`'s) lights the rain and
+///   lifts everything behind it, the grass and the leaves included.
 ///
 /// Every motion loops on `u_t` (the theme's period), so the time can wrap.
 /// Hidden while none of it shows, so a clear day costs nothing.
@@ -25,6 +27,11 @@ final class MeadowVeil {
 
     private let node = SKSpriteNode(color: .clear, size: .zero)
     private let precipitationUniform = SKUniform(name: "u_precip", vectorFloat4: .zero)
+    private var isVeiled = false
+    /// Whether a lightning flash is on: the veil shows for it even in a dry sky.
+    var isFlashing = false {
+        didSet { updateHidden() }
+    }
     private let fogUniform = SKUniform(name: "u_fog", vectorFloat4: .zero)
     private let rainColorUniform = SKUniform(name: "u_rain_color", vectorFloat3: .zero)
     private let snowColorUniform = SKUniform(name: "u_snow_color", vectorFloat3: .zero)
@@ -32,9 +39,12 @@ final class MeadowVeil {
     /// - Parameters:
     ///   - time: the theme's `u_t`, shared with its backdrop.
     ///   - lawnTop: the lawn's top row, where drops splash below.
+    ///   - flash: `MeadowLightning`'s.
     func build(in parent: SKNode, size: CGSize, pixel: CGFloat, lawnTop: Int, time: SKUniform,
-               zPosition: CGFloat) {
+               flash: SKUniform, zPosition: CGFloat) {
         let columns = (size.width / pixel).rounded(.up), rows = (size.height / pixel).rounded(.up)
+        isVeiled = false
+        isFlashing = false
         node.size = size
         node.anchorPoint = .zero
         node.position = .zero
@@ -44,16 +54,16 @@ final class MeadowVeil {
             SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
             SKUniform(name: "u_grid", vectorFloat2: vector_float2(Float(columns), Float(rows))),
             SKUniform(name: "u_ground", float: Float(lawnTop)),
-            precipitationUniform, fogUniform, rainColorUniform, snowColorUniform, time,
+            precipitationUniform, fogUniform, rainColorUniform, snowColorUniform, time, flash,
         ])
         parent.addChild(node)
     }
 
     /// Writes what shows; meant for the weather's cadence, not every frame.
     func show(_ weather: MeadowWeather, palette: MeadowPalette) {
-        let isHidden = !weather.isVeiled
-        if node.isHidden != isHidden { node.isHidden = isHidden }
-        guard !isHidden else { return }
+        isVeiled = weather.isVeiled
+        updateHidden()
+        guard isVeiled else { return }
         let wind = min(max(weather.wind, 0), 1)
         let slant = Tuning.slant.calm + (Tuning.slant.storm - Tuning.slant.calm) * wind
         // Snapped to eighths, so the streaks' steps stay regular.
@@ -68,6 +78,11 @@ final class MeadowVeil {
         set(snowColorUniform, snow)
     }
 
+    private func updateHidden() {
+        let isHidden = !(isVeiled || isFlashing)
+        if node.isHidden != isHidden { node.isHidden = isHidden }
+    }
+
     private func set(_ uniform: SKUniform, _ value: SIMD4<Float>) {
         if uniform.vectorFloat4Value != value { uniform.vectorFloat4Value = value }
     }
@@ -79,7 +94,7 @@ final class MeadowVeil {
     // MARK: - Shader
 
     /// u_precip: the rain, the snow, the slant and how fine the rain is.
-    /// u_fog: the fog's colour and how thick it is.
+    /// u_fog: the fog's colour and how thick it is. u_flash: `MeadowLightning`'s.
     private static func shaderSource(pixel: CGFloat) -> String {
         """
         #define PIXEL \(Double(pixel))
@@ -99,6 +114,8 @@ final class MeadowVeil {
         // A 4×4 ordered dither, 0..<1.
         float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
         float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a) + 0.03125; }
+
+        #define FLASH vec3(0.86, 0.90, 1.0)
 
         // Helpers cannot see the uniforms, so they get what they need as arguments.
 
@@ -186,10 +203,14 @@ final class MeadowVeil {
             // Premultiplied: the drops and flakes over the fog.
             vec3 color = u_fog.rgb * fogAlpha;
             float alpha = fogAlpha;
-            color = u_rain_color * drops + color * (1.0 - drops);
+            // A flash lights the drops.
+            vec3 rainColor = mix(u_rain_color, FLASH, 0.6 * u_flash.x);
+            color = rainColor * drops + color * (1.0 - drops);
             alpha = drops + alpha * (1.0 - drops);
             color = u_snow_color * flakes + color * (1.0 - flakes);
             alpha = flakes + alpha * (1.0 - flakes);
+            // And lifts everything behind: added light, which brightens without veiling.
+            color += FLASH * (0.07 * u_flash.y);
             gl_FragColor = vec4(color, alpha);
         }
         """

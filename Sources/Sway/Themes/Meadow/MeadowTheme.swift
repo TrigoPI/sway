@@ -39,6 +39,11 @@ import simd
 /// (`snowCover`, over minutes) and clear slowly after. The weather sets the
 /// wind's strength; rain keeps the fireflies in and shakes more leaves
 /// down, snow none.
+///
+/// A thunderstorm darkens the clouds and brings lightning
+/// (`MeadowLightning`): flashes light the sky and lift the scene, some with
+/// a bolt drawn between the clouds and the trees; only while one lasts
+/// does the theme ask for the full frame rate.
 final class MeadowTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
@@ -130,6 +135,8 @@ final class MeadowTheme: Theme {
     private let leaves = MeadowLeaves()
     private let fireflies = Fireflies(look: .meadow)
     private let veil = MeadowVeil()
+    /// A thunderstorm's flashes; `strike` starts one now.
+    let lightning = MeadowLightning()
     private var obstacles: [CGRect] = []
 
     func build(in scene: SKScene) {
@@ -138,6 +145,7 @@ final class MeadowTheme: Theme {
         rows = Int((size.height / Tuning.pixel).rounded(.up))
         let backdrop = MeadowBackdrop(width: columns, height: rows)
         let clouds = MeadowClouds(columns: columns, rows: rows)
+        lightning.build(columns: columns, rows: rows)
 
         let meadow = SKSpriteNode(texture: backdrop.background.texture())
         meadow.size = size
@@ -156,6 +164,7 @@ final class MeadowTheme: Theme {
                 SKUniform(name: "u_cloud_width", float: Float(clouds.width)),
                 SKUniform(name: "u_ground", float: Float(MeadowBackdrop.groundRow(height: rows))),
                 weatherUniform, mistUniform,
+                lightning.flashUniform, lightning.boltUniform,
                 skyTopUniform, skyHorizonUniform,
                 cloudShadeUniform, cloudLightUniform, cloudHighlightUniform,
                 tintUniform, glowUniform, starsUniform, desaturationUniform,
@@ -174,7 +183,7 @@ final class MeadowTheme: Theme {
                         pixel: Tuning.pixel, zPosition: 1)
         // In front of the grass and the leaves, behind the fireflies, which glow through it.
         veil.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, time: timeUniform,
-                   zPosition: 0.9)
+                   flash: lightning.flashUniform, zPosition: 0.9)
         // The weather at launch shows at once.
         shown = target
         shownSnowCover = -1
@@ -202,7 +211,10 @@ final class MeadowTheme: Theme {
         _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         let bending = grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
-        return bending || fleeing
+        // A flash needs the full frame rate for its half second.
+        let flashing = lightning.update(time: Double(time))
+        if flashing != veil.isFlashing { veil.isFlashing = flashing }
+        return bending || fleeing || flashing
     }
 
     // MARK: - Time of day
@@ -251,6 +263,7 @@ final class MeadowTheme: Theme {
         if weatherUniform.vectorFloat4Value != weather { weatherUniform.vectorFloat4Value = weather }
         veil.show(shown, palette: self.palette)
         wind.strength = CGFloat(shown.wind)
+        lightning.intensity = shown.thunder
         // Rain shakes more leaves down; snow leaves none to fall.
         leaves.abundance = CGFloat((1 + 0.8 * shown.rain) * max(1 - 3 * shown.snow, 0))
         // Fireflies stay in out of the rain and the snow.
@@ -339,6 +352,7 @@ final class MeadowTheme: Theme {
     /// their red channel; u_clouds_deck as wide, the grey cover's density in
     /// red and its mottle in green. u_weather: the cloud cover, the settled
     /// snow and the haze towards u_mist; u_ground the lawn's top row.
+    /// u_flash and u_bolt: `MeadowLightning`'s.
     private static let shaderSource = """
     #define PIXEL \(Double(Tuning.pixel))
     #define PERIOD \(Tuning.period)
@@ -353,6 +367,11 @@ final class MeadowTheme: Theme {
     #define STAR_COLOR vec3(0.86, 0.90, 1.0)
     #define LUMA vec3(0.30, 0.59, 0.11)
     #define SNOW vec3(0.90, 0.94, 1.0)
+    // Lightning's colour, and the bolts' texture: BOLTS columns BOLT_W wide.
+    #define FLASH vec3(0.86, 0.90, 1.0)
+    #define BOLT_GLOW vec3(0.62, 0.72, 1.0)
+    #define BOLT_W \(Double(MeadowLightning.Tuning.boltWidth))
+    #define BOLTS \(Double(MeadowLightning.Tuning.variants))
 
     // A 4×4 ordered dither, 0..<1.
     float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
@@ -424,6 +443,15 @@ final class MeadowTheme: Theme {
         return vec2(fract((cell.x - drift + 0.5) / width), (cell.y + 0.5) / rows);
     }
 
+    // A colour lifted by a lightning flash: brighter, and lit more the darker
+    // the scene's tint, so a night leaps out of the dark while a grey day
+    // only brightens; added, so its details stay.
+    vec3 flashed(vec3 c, float lift, vec3 tint) {
+        float dark = clamp(1.0 - dot(tint, LUMA), 0.0, 1.0);
+        dark *= dark;
+        return c * (1.0 + (0.25 + 1.6 * dark) * lift) + FLASH * (0.22 * lift * dark);
+    }
+
     void main() {
         vec2 cell = floor(v_tex_coord * u_size / PIXEL);
         float v = (cell.y + 0.5) / u_grid.y;
@@ -437,6 +465,16 @@ final class MeadowTheme: Theme {
         // At dawn and dusk, a band of light low down.
         float low = 1.0 - band / (SKY_BANDS - 1.0);
         sky = mix(sky, u_glow.rgb, u_glow.a * low * low * low);
+        // A lightning flash lights the sky from behind the clouds, most
+        // around where it strikes, in rings with dithered seams.
+        float reach = clamp(1.0 - length(vec2((cell.x - u_flash.z) / (u_grid.x * 0.45),
+                                              (cell.y - u_grid.y * 0.85) / (u_grid.y * 0.55))), 0.0, 1.0) * 3.0;
+        reach = (floor(reach) + step(bayer4(cell), clamp((fract(reach) - 0.5) * 3.0 + 0.5, 0.0, 1.0))) / 3.0;
+        float behind = u_flash.x * (0.5 + 0.5 * reach);
+        sky = mix(sky, FLASH, behind * 0.7);
+        vec3 cloudShade = mix(u_cloud_shade, FLASH, behind * 0.3);
+        vec3 cloudLight = mix(u_cloud_light, FLASH, behind * 0.45);
+        vec3 cloudHighlight = mix(u_cloud_highlight, FLASH, behind * 0.6);
         // The stars as it darkens, fading towards the horizon, then the sun or the moon.
         float stars = u_stars * star(cell, u_t) * clamp((v - HORIZON) * 4.0, 0.0, 1.0);
         vec3 color = mix(sky, STAR_COLOR, stars);
@@ -449,14 +487,25 @@ final class MeadowTheme: Theme {
         float mottle = deck.g - 0.5;
         // Thin and lit at its edges, heavier where it is thick.
         float deckTone = 3.0 - step(0.05, inside + mottle * 0.1) - step(0.2, inside + mottle * 0.35);
-        vec3 deckColor = mix(cloudColor(deckTone / 3.0, u_cloud_shade, u_cloud_light, u_cloud_highlight), sky, 0.12);
+        vec3 deckColor = mix(cloudColor(deckTone / 3.0, cloudShade, cloudLight, cloudHighlight), sky, 0.12);
         color = mix(color, deckColor, step(0.0, inside) * step(0.3, u_weather.x));
 
         // Far clouds, slower and hazier, then near ones.
         vec4 far = texture2D(u_clouds_far, cloudCoord(cell, 1.0, u_t, u_cloud_width, u_grid.y));
-        color = mix(color, mix(cloudColor(far.r, u_cloud_shade, u_cloud_light, u_cloud_highlight), sky, 0.3), step(0.5, far.a));
+        color = mix(color, mix(cloudColor(far.r, cloudShade, cloudLight, cloudHighlight), sky, 0.3), step(0.5, far.a));
+        // A bolt, in front of the far clouds and behind the near ones and the trees.
+        if (u_flash.w > 0.5) {
+            float bx = cell.x - floor(u_flash.z - BOLT_W * 0.5);
+            if (bx >= 0.0 && bx < BOLT_W) {
+                vec4 bolt = texture2D(u_bolt, vec2((bx + (u_flash.w - 1.0) * BOLT_W + 0.5) / (BOLT_W * BOLTS),
+                                                   (cell.y + 0.5) / u_grid.y));
+                // The core white, a branch a little bluer, the glow beside them half seen.
+                vec3 boltColor = bolt.r > 0.8 ? vec3(1.0) : (bolt.r > 0.5 ? mix(vec3(1.0), BOLT_GLOW, 0.35) : BOLT_GLOW);
+                color = mix(color, boltColor, step(0.5, bolt.a) * (bolt.r > 0.5 ? 1.0 : 0.6));
+            }
+        }
         vec4 near = texture2D(u_clouds_near, cloudCoord(cell, 2.0, u_t, u_cloud_width, u_grid.y));
-        color = mix(color, cloudColor(near.r, u_cloud_shade, u_cloud_light, u_cloud_highlight), step(0.5, near.a));
+        color = mix(color, cloudColor(near.r, cloudShade, cloudLight, cloudHighlight), step(0.5, near.a));
 
         vec4 still = texture2D(u_texture, (cell + 0.5) / u_grid);
         vec3 ground = still.rgb;
@@ -467,7 +516,7 @@ final class MeadowTheme: Theme {
         float patchy = 0.6 * bayer4(cell) + 0.4 * (1.0 - clamp(dot(still.rgb, LUMA) / 0.7, 0.0, 1.0));
         float settled = lawn * step(patchy, snowCover * 1.2 - 0.1);
         ground = mix(ground, SNOW * (0.84 + 0.22 * dot(still.rgb, LUMA)), settled);
-        color = mix(color, shade(ground, u_tint, u_desaturation, u_mist, u_weather.z), step(0.5, still.a));
+        color = mix(color, flashed(shade(ground, u_tint, u_desaturation, u_mist, u_weather.z), u_flash.y, u_tint), step(0.5, still.a));
 
         // The breeze: crowns sway more the higher they reach, by whole art
         // pixels so the leaves stay crisp.
@@ -485,7 +534,7 @@ final class MeadowTheme: Theme {
                         clear3 * step(0.8, snowCover));
         float sunlit = step(0.5, dot(leaf.rgb, LUMA)) * step(bayer4(cell), snowCover * 1.3 - 0.35);
         vec3 crown = mix(leaf.rgb, SNOW * (0.92 + 0.12 * clear1), min(cap + sunlit, 1.0));
-        color = mix(color, shade(crown, u_tint, u_desaturation, u_mist, u_weather.z), step(0.5, leaf.a));
+        color = mix(color, flashed(shade(crown, u_tint, u_desaturation, u_mist, u_weather.z), u_flash.y, u_tint), step(0.5, leaf.a));
 
         gl_FragColor = vec4(color, 1.0);
     }
