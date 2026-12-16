@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
 
         var autoTitle = "Auto"
-        if let observed = weather.observed {
+        if Weather.Override.launch == nil, let observed = weather.observed {
             autoTitle += " — \(observed.condition.title)"
         }
         let auto = NSMenuItem(title: autoTitle, action: #selector(pickWeather(_:)), keyEquivalent: "")

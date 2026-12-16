@@ -5,8 +5,20 @@ import AppKit
 /// one), and the coordinate the sun is worked out for.
 ///
 /// `SWAY_WEATHER` wins over both choices, for checking how each weather looks.
-/// Used on the main thread only.
+/// While the Meadow theme shows Auto, the real weather is looked up on
+/// Open-Meteo every `Tuning.refresh`, on wake, and when the coordinate
+/// changes; nothing is looked up otherwise. Used on the main thread only.
 final class WeatherController {
+    enum Tuning {
+        /// How often the weather is looked up.
+        static let refresh: TimeInterval = 20 * 60
+        /// The waits before trying again after a failure, then the last one
+        /// over and over.
+        static let retries: [TimeInterval] = [5 * 60, 10 * 60, 20 * 60]
+        /// How long after waking to look, once the network is back.
+        static let afterWake: TimeInterval = 10
+    }
+
     /// What the Weather menu picks: the real weather, or a forced one.
     enum Choice: Equatable {
         case auto
@@ -54,6 +66,16 @@ final class WeatherController {
 
     /// The real weather, once known.
     private(set) var observed: Weather?
+    /// How warm it is, in degrees Celsius, once known.
+    private(set) var temperature: Double?
+
+    /// The coordinate (rounded) last looked up.
+    private var attemptedAt: SunClock.Coordinate?
+    /// When to look up the weather next; nil for at once.
+    private var nextLookUp: Date?
+    private var failures = 0
+    private var isLookingUp = false
+    private var timer: Timer?
 
     /// Where the weather and the sun are worked out for; nil until known.
     private(set) var coordinate: SunClock.Coordinate?
@@ -75,9 +97,12 @@ final class WeatherController {
             guard let self else { return }
             if location.status == .denied, wantsLocation { locationDenied() }
             updateCoordinate()
+            schedule()
             onChange?()
         }
         updateCoordinate()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
     }
 
     /// The weather to show.
@@ -114,8 +139,14 @@ final class WeatherController {
         }
     }
 
-    /// The line under Auto: where the weather is for.
-    var autoDetail: String? { placeName }
+    /// The line under Auto: where the weather is for, and how warm it is.
+    var autoDetail: String? {
+        guard let placeName else { return nil }
+        guard let temperature, observed != nil else { return placeName }
+        let formatter = MeasurementFormatter()
+        formatter.numberFormatter.maximumFractionDigits = 0
+        return placeName + " · " + formatter.string(from: Measurement(value: temperature, unit: UnitTemperature.celsius))
+    }
 
     /// The place's name, for the line under Auto.
     private var placeName: String? {
@@ -136,7 +167,8 @@ final class WeatherController {
     }
 
     /// Asks Location Services when the weather needs them and no city or
-    /// `SWAY_LOCATION` says where.
+    /// `SWAY_LOCATION` says where (a fresh fix is not asked again), then
+    /// looks up the weather when due.
     private func refresh() {
         updateCoordinate()
         if wantsLocation, Self.launchCoordinate == nil, place == nil {
@@ -144,6 +176,64 @@ final class WeatherController {
         } else {
             location.cancel()
         }
+        schedule()
+    }
+
+    // MARK: - The weather
+
+    /// Looks the weather up now if it is due, or sets a timer for when it
+    /// is; stops the timer when the weather is not wanted.
+    private func schedule() {
+        timer?.invalidate()
+        timer = nil
+        guard wantsLocation, let coordinate, !isLookingUp else { return }
+        // A new place is looked up at once.
+        if OpenMeteo.coarse(coordinate) != attemptedAt {
+            nextLookUp = nil
+            failures = 0
+        }
+        let wait = nextLookUp.map { $0.timeIntervalSinceNow } ?? 0
+        guard wait > 0 else {
+            lookUp(at: coordinate)
+            return
+        }
+        let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in self?.refresh() }
+        timer.tolerance = min(wait * 0.1, 60)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func lookUp(at coordinate: SunClock.Coordinate) {
+        isLookingUp = true
+        let target = OpenMeteo.coarse(coordinate)
+        attemptedAt = target
+        OpenMeteo.forecast(at: target) { [weak self] result in
+            guard let self else { return }
+            isLookingUp = false
+            switch result {
+            case .success(let forecast):
+                failures = 0
+                nextLookUp = Date().addingTimeInterval(Tuning.refresh)
+                // A coordinate that changed meanwhile is looked up next.
+                if let now = self.coordinate, OpenMeteo.coarse(now) == target {
+                    observed = forecast.weather
+                    temperature = forecast.temperature
+                    onChange?()
+                }
+            case .failure(let error):
+                NSLog("Sway: no weather: %@", error.localizedDescription)
+                // The last weather stays.
+                nextLookUp = Date().addingTimeInterval(Tuning.retries[min(failures, Tuning.retries.count - 1)])
+                failures += 1
+            }
+            schedule()
+        }
+    }
+
+    @objc private func didWake() {
+        failures = 0
+        nextLookUp = Date().addingTimeInterval(Tuning.afterWake)
+        schedule()
     }
 
     private static let askedForPlaceKey = "weatherAskedForPlace"

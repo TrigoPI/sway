@@ -1,7 +1,7 @@
 import Foundation
 
-/// Open-Meteo's free APIs (no key): a city's coordinate from its name.
-/// Completions run on the main thread.
+/// Open-Meteo's free APIs (no key): the weather now at a coordinate, and a
+/// city's coordinate from its name. Completions run on the main thread.
 enum OpenMeteo {
     /// A named place and where it is.
     struct Place: Equatable {
@@ -13,6 +13,57 @@ enum OpenMeteo {
         /// The service answered, but knows no such place.
         case notFound
         case badResponse
+    }
+
+    /// The weather now, and how warm it is.
+    struct Forecast {
+        var weather: Weather
+        /// In degrees Celsius.
+        var temperature: Double?
+    }
+
+    /// The weather now at `coordinate`. Only the coordinate rounded to two
+    /// decimals (about a kilometre) is sent.
+    static func forecast(at coordinate: SunClock.Coordinate,
+                         completion: @escaping (Result<Forecast, Error>) -> Void) {
+        let rounded = coarse(coordinate)
+        var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        components.queryItems = [
+            URLQueryItem(name: "latitude", value: String(format: "%.2f", rounded.latitude)),
+            URLQueryItem(name: "longitude", value: String(format: "%.2f", rounded.longitude)),
+            URLQueryItem(name: "current", value: "weather_code,wind_speed_10m,cloud_cover,precipitation,temperature_2m"),
+            URLQueryItem(name: "timezone", value: "auto"),
+        ]
+        fetch(ForecastResponse.self, from: components) { result in
+            completion(result.map { response in
+                let now = response.current
+                // The precipitation is what fell over the interval, in mm.
+                let hours = Double(now.interval ?? 900) / 3600
+                let rate = now.precipitation.map { $0 / max(hours, 1.0 / 60) }
+                let weather = Weather(wmoCode: now.weather_code, windSpeed: now.wind_speed_10m ?? 0,
+                                      cloudCover: now.cloud_cover ?? 0, precipitationRate: rate)
+                return Forecast(weather: weather, temperature: now.temperature_2m)
+            })
+        }
+    }
+
+    /// `coordinate` to two decimals, about a kilometre: all a forecast needs.
+    static func coarse(_ coordinate: SunClock.Coordinate) -> SunClock.Coordinate {
+        SunClock.Coordinate(latitude: (coordinate.latitude * 100).rounded() / 100,
+                            longitude: (coordinate.longitude * 100).rounded() / 100)
+    }
+
+    private struct ForecastResponse: Decodable {
+        struct Current: Decodable {
+            var interval: Int?
+            var weather_code: Int
+            var wind_speed_10m: Double?
+            var cloud_cover: Double?
+            var precipitation: Double?
+            var temperature_2m: Double?
+        }
+
+        var current: Current
     }
 
     /// The place best matching `name`, in the user's language.
