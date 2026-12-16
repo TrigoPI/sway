@@ -361,7 +361,7 @@ final class OceanKelp {
         // The caustics catch the plants, art pixel by art pixel, fainter
         // deeper down.
         vec2 at = vec2(u_origin.x, 0.0) + (cell + 0.5) * PIXEL;
-        float light = caustic(at) * (0.35 + 0.65 * clamp(at.y / u_height, 0.0, 1.0)) * u_rays.w;
+        float light = caustic(at, u_t * W) * (0.35 + 0.65 * clamp(at.y / u_height, 0.0, 1.0)) * u_rays.w;
         float lit = step(0.45, light);
         c.rgb = mix(c.rgb, min(c.rgb * 1.45 + u_rays.rgb * 0.08, vec3(1.0)) * c.a, lit * 0.7);
         gl_FragColor = vec4(c.rgb * u_tint, c.a);

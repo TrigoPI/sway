@@ -389,12 +389,13 @@ final class OceanTheme: Theme {
     /// Caustics: the net of light the waves above focus, as a function of a
     /// point in the scene's points, 0…1, bright along wavering lines that
     /// cross. Shared by the water and the kelp so the light on the kelp is
-    /// the water's; needs `W` and `u_t`. Frequencies are multiples of W, so
-    /// the net loops when u_t wraps.
+    /// the water's; needs `W`. `t` is `u_t * W`, passed in because a
+    /// function outside `main` cannot read a uniform (SpriteKit hands
+    /// uniforms to `main` alone, and the shader then fails to compile).
+    /// Frequencies are multiples of W, so the net loops when u_t wraps.
     static let causticSource = """
-    float caustic(vec2 p) {
+    float caustic(vec2 p, float t) {
         vec2 q = p * 0.011;
-        float t = u_t * W;
         q += 0.55 * vec2(sin(q.y * 1.3 + t * 4.0), sin(q.x * 1.1 - t * 3.0));
         q += 0.35 * vec2(sin(q.y * 2.3 - t * 6.0), sin(q.x * 2.1 + t * 5.0));
         float a = sin(q.x * 2.0 + t * 7.0) + sin(q.y * 2.6 - t * 5.0);
@@ -462,7 +463,7 @@ final class OceanTheme: Theme {
 
         // Caustics: the net of light, brighter in the shafts, fading with
         // depth, dithered on the grid.
-        float net = caustic(p) * pow(1.0 - depth, 1.3) * u_rays.w * (0.7 + ray * 1.5);
+        float net = caustic(p, u_t * W) * pow(1.0 - depth, 1.3) * u_rays.w * (0.7 + ray * 1.5);
         float glint = step(bayer4(cell + vec2(1.0, 3.0)), net * 1.3);
         color = mix(color, u_rays.rgb, glint * 0.12);
 
