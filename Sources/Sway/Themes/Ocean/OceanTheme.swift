@@ -35,8 +35,11 @@ final class OceanTheme: Theme {
         /// How many fish in all, shared between the kinds;
         /// `SWAY_OCEAN_BOIDS=n` overrides it, to measure.
         static let fishCount = ProcessInfo.processInfo.environment["SWAY_OCEAN_BOIDS"].flatMap(Int.init) ?? 380
-        /// How far a moving mouse frightens fish, in points.
-        static let mouseRadius: Float = 130
+        /// How far the mouse frightens fish, in points: from a slow or still
+        /// mouse to a fast one, for the nearest layer.
+        static let mouseRadius: ClosedRange<Float> = 90...190
+        /// How the mouse's speed sets its reach.
+        static let stir = MouseStir.Tuning(fullSpeed: 1200, rise: 10, fade: 1.5)
         /// How far beyond an icon area fish keep away, in points.
         static let iconMargin: CGFloat = 20
     }
@@ -67,6 +70,7 @@ final class OceanTheme: Theme {
     private var pending: CGFloat = 0
     private var simulatedTime: Float = 0
     private var lastMouse: CGPoint?
+    private var stir = MouseStir(Tuning.stir)
     /// Whether the mouse moved since the last step.
     private var mouseMoved = false
     private var obstacleRects: [CGRect] = []
@@ -142,6 +146,9 @@ final class OceanTheme: Theme {
         }
         if mouse != nil, lastMouse != nil, mouse != lastMouse { mouseMoved = true }
         lastMouse = mouse
+        if dt > 0 { _ = stir.update(mouse: mouse, dt: dt) }
+        let mouseRadius = Tuning.mouseRadius.lowerBound
+            + (Tuning.mouseRadius.upperBound - Tuning.mouseRadius.lowerBound) * Float(stir.strength)
 
         let stepDuration = 1 / Tuning.stepRate
         pending += dt
@@ -151,7 +158,7 @@ final class OceanTheme: Theme {
             var threats: [BoidSchool.Threat] = []
             if let mouse {
                 threats.append(BoidSchool.Threat(position: SIMD2(Float(mouse.x), Float(mouse.y)),
-                                                 radius: Tuning.mouseRadius, isMoving: mouseMoved))
+                                                 radius: mouseRadius, isMoving: mouseMoved))
             }
             mouseMoved = false
             simulatedTime += Float(stepDuration)

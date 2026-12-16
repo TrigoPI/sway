@@ -209,11 +209,15 @@ macOS 14+, universal (arm64 + x86_64).
       20 Hz whatever the frame rate and draws each fish between its last
       two steps, on a device pixel, writing a sprite only when its device
       pixel, facing or tilt frame changes. A school may start as several
-      loose groups. Threats (the moving mouse) frighten, and fright spreads
-      from fish to fish. `SWAY_OCEAN_BOIDS=n` sets the number of fish in
+      loose groups. Icon areas push fish out and lean them over or under,
+      whichever side is nearer, so a school flows around instead of turning
+      back. Threats (the moving mouse) frighten, and fright spreads from
+      fish to fish; the mouse reaches farther the faster it goes
+      (`MouseStir`), and less far on farther layers (`threatReach`). `SWAY_OCEAN_BOIDS=n` sets the number of fish in
       all, shared between the kinds, to measure: a step costs about 0.3 ms
       at 300 fish and 1 ms at 1000; at the default 380 the theme idles at
-      about 3% of a core.
+      about 6% of a core (measured only over windows with no input: a
+      moving mouse keeps the full frame rate).
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its

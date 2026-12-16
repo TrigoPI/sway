@@ -52,6 +52,8 @@ struct OceanFish {
         tuning.cruiseSpeed = 46 * pace
         tuning.fleeSpeed = 190 * pace
         tuning.wrapMargin = length + 8
+        tuning.obstaclePadding = length * 0.5
+        tuning.threatReach = 0.55 + 0.45 * pace
         return tuning
     }
 

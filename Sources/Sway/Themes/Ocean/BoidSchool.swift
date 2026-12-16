@@ -50,8 +50,12 @@ final class BoidSchool {
         var calming: Float = 0.45
         var contagion: Float = 0.8
         var calm: Float = 0.12
-        /// How far an icon area keeps fish away beyond its own field.
+        /// How far an icon area keeps fish away beyond its own field: about
+        /// half a fish, so none pokes into it.
         var obstaclePadding: Float = 10
+        /// How far threats reach for this school, as a share of their radius:
+        /// a farther layer reacts less widely.
+        var threatReach: Float = 1
     }
 
     /// Something a fish flees: the mouse, a predator.
@@ -242,6 +246,10 @@ final class BoidSchool {
                 if below > 0 { desire.y += below / t.bandMargin * t.cruiseSpeed * 1.5 }
                 if above > 0 { desire.y -= above / t.bandMargin * t.cruiseSpeed * 1.5 }
 
+                // Icon areas: pushed out, and leaning over or under whichever
+                // side is nearer, so a school flows around instead of piling up
+                // and turning back.
+                var avoiding: Float = 0
                 for obstacle in obstacles {
                     let offset = p - obstacle.center
                     let reach = obstacle.radius + t.obstaclePadding
@@ -250,16 +258,20 @@ final class BoidSchool {
                     guard distance < reach else { continue }
                     let falloff = 1 - distance / reach
                     desire += offset / distance * falloff * falloff * t.cruiseSpeed * 4
+                    desire.y += (offset.y >= 0 ? 1 : -1) * falloff * t.cruiseSpeed * 3
+                    avoiding = max(avoiding, falloff)
                 }
 
                 for threat in threats {
+                    let radius = threat.radius * t.threatReach
                     let offset = p - threat.position
-                    guard abs(offset.x) < threat.radius, abs(offset.y) < threat.radius else { continue }
+                    guard abs(offset.x) < radius, abs(offset.y) < radius else { continue }
                     let distance = max(simd_length(offset), 0.001)
-                    guard distance < threat.radius else { continue }
-                    let falloff = 1 - distance / threat.radius
-                    if threat.isMoving { panic = max(panic, 1 - distance / threat.radius * 0.6) }
+                    guard distance < radius else { continue }
+                    let falloff = 1 - distance / radius
+                    if threat.isMoving { panic = max(panic, 1 - distance / radius * 0.6) }
                     desire += offset / distance * falloff * falloff * t.fleeSpeed * (threat.isMoving ? 3 : 1)
+                    avoiding = max(avoiding, falloff)
                 }
                 nextFright[i] = panic
                 if panic > t.calm { isActive = true }
@@ -270,8 +282,8 @@ final class BoidSchool {
                 let speed = t.cruiseSpeed + (t.fleeSpeed - t.cruiseSpeed) * panic
                 let length = max(simd_length(velocity), 0.001)
                 velocity *= speed / length
-                // Mostly level.
-                let climb = t.climb * speed
+                // Mostly level, unless getting round an icon or away from a threat.
+                let climb = (t.climb + (1 - t.climb) * avoiding) * speed
                 velocity.y = min(max(velocity.y, -climb), climb)
                 velocities[i] = velocity
 
