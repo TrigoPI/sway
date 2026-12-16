@@ -34,7 +34,7 @@ final class ForestTheme: Theme {
     private let partUniform = SKUniform(name: "u_part", vectorFloat4: vector_float4(0, 0, 0, 1))
     private var part = MouseStir(Tuning.part)
     private var obstacles: [CGRect] = []
-    private let fireflies = Fireflies()
+    private let fireflies = Fireflies(look: .forest)
     private let butterflies = IconButterflies()
     private let plants = GlowingPlants()
 
@@ -73,7 +73,8 @@ final class ForestTheme: Theme {
         plants.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: Layer.plants)
         let art = ForestArt()
         butterflies.build(in: scene, art: art, pixel: Tuning.pixel, zPosition: Layer.butterflies)
-        fireflies.build(in: scene, size: size, art: art, pixel: Tuning.pixel, zPosition: Layer.fliers)
+        fireflies.build(in: scene, size: size, fireflies: art.fireflies, moths: art.moths,
+                        pixel: Tuning.pixel, zPosition: Layer.fliers)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
