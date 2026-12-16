@@ -15,6 +15,11 @@ import simd
 /// - A lightning flash (`u_flash`, `MeadowLightning`'s) lights the rain and
 ///   lifts everything behind it, the grass and the leaves included.
 ///
+/// When the wind changes the slant, drops already falling keep theirs: only
+/// those that start above the screen afterwards take the new one, a front
+/// that sweeps down with the rain, so the pattern never jumps. A new slant
+/// waits for the last front to have passed.
+///
 /// Every motion loops on `u_t` (the theme's period), so the time can wrap.
 /// Hidden while none of it shows, so a clear day costs nothing.
 final class MeadowVeil {
@@ -25,10 +30,20 @@ final class MeadowVeil {
         static let snowSlant: Float = 1.3
         /// How much more a gale (wind past 0.6) slants it, per unit of wind.
         static let gale: Float = 0.8
+        /// The slowest rain and snow fall, in art pixels a second. Must
+        /// match the shader's layers.
+        static let slowest: (rain: Float, snow: Float) = (70, 9)
     }
 
     private let node = SKSpriteNode(color: .clear, size: .zero)
     private let precipitationUniform = SKUniform(name: "u_precip", vectorFloat4: .zero)
+    /// The slant before the last change, after it, and when it changed (in `u_t`).
+    private let slantUniform = SKUniform(name: "u_slant", vectorFloat4: .zero)
+    private var slant = SIMD3<Float>(-1, -1, 0)
+    /// A slant waiting for the last front to pass, and how long a front takes.
+    private var pendingSlant: Float?
+    private var frontTime: Float = 0
+    private var rows: Float = 0
     private var isVeiled = false
     /// Whether a lightning flash is on: the veil shows for it even in a dry sky.
     var isFlashing = false {
@@ -45,6 +60,9 @@ final class MeadowVeil {
     func build(in parent: SKNode, size: CGSize, pixel: CGFloat, lawnTop: Int, time: SKUniform,
                flash: SKUniform, zPosition: CGFloat) {
         let columns = (size.width / pixel).rounded(.up), rows = (size.height / pixel).rounded(.up)
+        self.rows = Float(rows)
+        slant = SIMD3(-1, -1, 0)
+        pendingSlant = nil
         isVeiled = false
         isFlashing = false
         node.size = size
@@ -56,13 +74,14 @@ final class MeadowVeil {
             SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
             SKUniform(name: "u_grid", vectorFloat2: vector_float2(Float(columns), Float(rows))),
             SKUniform(name: "u_ground", float: Float(lawnTop)),
-            precipitationUniform, fogUniform, rainColorUniform, snowColorUniform, time, flash,
+            precipitationUniform, slantUniform, fogUniform, rainColorUniform, snowColorUniform, time, flash,
         ])
         parent.addChild(node)
     }
 
     /// Writes what shows; meant for the weather's cadence, not every frame.
-    func show(_ weather: MeadowWeather, palette: MeadowPalette) {
+    /// - Parameter time: `u_t` now.
+    func show(_ weather: MeadowWeather, palette: MeadowPalette, time: Float) {
         isVeiled = weather.isVeiled
         updateHidden()
         guard isVeiled else { return }
@@ -72,7 +91,10 @@ final class MeadowVeil {
             + Tuning.gale * max(wind - 0.6, 0)
         // Snapped to eighths, so the streaks' steps stay regular.
         let snapped = (slant * 8).rounded() / 8
-        set(precipitationUniform, SIMD4(weather.rain, weather.snow, snapped, weather.drizzle))
+        // Snow falls slowly: a front takes longer to sweep down through it.
+        frontTime = rows / (weather.snow > 0.001 ? Tuning.slowest.snow : Tuning.slowest.rain) + 1
+        change(slant: snapped, at: time)
+        set(precipitationUniform, SIMD4(weather.rain, weather.snow, 0, weather.drizzle))
         set(fogUniform, SIMD4(palette.mist, weather.fog))
         // Rain catches the light of the sky; snow is the palest thing in the scene.
         let light = simd_mix(palette.mist, SIMD3(repeating: 1), SIMD3(repeating: 0.25))
@@ -80,6 +102,38 @@ final class MeadowVeil {
         // Still pale at night, when the mist is dark.
         let snow = simd_min(simd_max(palette.mist * 1.25 + 0.08, SIMD3(0.34, 0.38, 0.50)), SIMD3(repeating: 1))
         set(snowColorUniform, snow)
+    }
+
+    /// Steps a pending slant in once the last front has passed; cheap enough
+    /// for every frame.
+    func update(time: Float) {
+        guard let pending = pendingSlant else { return }
+        change(slant: pending, at: time)
+    }
+
+    /// `u_t` wrapped: the last front, if any, is taken as passed.
+    func settle() {
+        guard slant.x != slant.y else { return }
+        slant = SIMD3(slant.y, slant.y, 0)
+        set(slantUniform, SIMD4(slant, 0))
+    }
+
+    private func change(slant target: Float, at time: Float) {
+        guard target != slant.y else {
+            pendingSlant = nil
+            return
+        }
+        // The first slant, or one while none falls, is taken at once.
+        if slant.y < 0 || !isVeiled {
+            slant = SIMD3(target, target, time)
+        } else if time - slant.z >= frontTime || time < slant.z {
+            slant = SIMD3(slant.y, target, time)
+        } else {
+            pendingSlant = target
+            return
+        }
+        pendingSlant = nil
+        set(slantUniform, SIMD4(slant, 0))
     }
 
     private func updateHidden() {
@@ -97,8 +151,10 @@ final class MeadowVeil {
 
     // MARK: - Shader
 
-    /// u_precip: the rain, the snow, the slant and how fine the rain is.
-    /// u_fog: the fog's colour and how thick it is. u_flash: `MeadowLightning`'s.
+    /// u_precip: the rain, the snow, nothing, and how fine the rain is.
+    /// u_slant: the slant before and after the last change, and when it
+    /// changed. u_fog: the fog's colour and how thick it is. u_flash:
+    /// `MeadowLightning`'s.
     private static func shaderSource(pixel: CGFloat) -> String {
         """
         #define PIXEL \(Double(pixel))
@@ -123,13 +179,21 @@ final class MeadowVeil {
 
         // Helpers cannot see the uniforms, so they get what they need as arguments.
 
+        // The slant of the drops in segment `seg` of a layer falling `speed`
+        // art pixels a second: the new one (slants.y) for segments still
+        // above the screen when it changed (at slants.z), else the old one.
+        float slantOf(float seg, float speed, float segment, vec4 slants, float rows) {
+            float front = floor((rows + floor(slants.z * speed)) / segment);
+            return seg > front ? slants.y : slants.x;
+        }
+
         // 1 where a streak of one layer of rain lies, 0 elsewhere. Lanes run
         // along the slant; along each, one streak of `len` pixels in a
         // segment, with odds `odds`, falling `speed` art pixels a second.
-        float rainLayer(vec2 cell, float t, float slant, float speed, float len, float odds, float salt) {
-            float lane = cell.x + floor(cell.y * slant + 0.5);
+        float rainLayer(vec2 cell, float t, vec4 slants, float rows, float speed, float len, float odds, float salt) {
             float w = cell.y + floor(t * speed);
             float seg = floor(w / RAIN_SEG);
+            float lane = cell.x + floor(cell.y * slantOf(seg, speed, RAIN_SEG, slants, rows) + 0.5);
             float h = hash(vec2(lane * 1.37 + salt, mod(seg, RAIN_REPEAT) + salt * 3.1));
             float at = w - seg * RAIN_SEG;
             float start = floor(fract(h * 157.0) * (RAIN_SEG - len));
@@ -138,11 +202,12 @@ final class MeadowVeil {
 
         // 1 where a flake of one layer of snow lies: one per lane and segment
         // at most, `size` pixels square, swaying across its lane.
-        float snowLayer(vec2 cell, float t, float slant, float speed, float size, float odds, float salt) {
+        float snowLayer(vec2 cell, float t, vec4 slants, float rows, float speed, float size, float odds, float salt) {
             // Slanted by where its segment is, so a flake stays square.
             float fallen = floor(t * speed);
             float w = cell.y + fallen;
             float seg = floor(w / SNOW_SEG);
+            float slant = slantOf(seg, speed, SNOW_SEG, slants, rows);
             float across = cell.x + floor((seg * SNOW_SEG - fallen) * slant + 0.5);
             float lane = floor(across / SNOW_LANE);
             float h = hash(vec2(lane * 1.31 + salt, mod(seg, SNOW_REPEAT) + salt * 2.3));
@@ -171,7 +236,6 @@ final class MeadowVeil {
             float v = (cell.y + 0.5) / u_grid.y;
             float rain = u_precip.x;
             float snow = u_precip.y;
-            float slant = u_precip.z;
             float fine = u_precip.w;
 
             // Fog: thick on the ground, a band between the trees, a little
@@ -189,20 +253,20 @@ final class MeadowVeil {
             // drizzle's streaks are shorter, fainter and more of them.
             float lenScale = 1.0 - 0.6 * fine;
             float drops = 0.0;
-            drops = max(drops, (0.30 + 0.1 * fine) * rainLayer(cell, u_t, slant, 70.0, max(floor(4.0 * lenScale), 2.0),
+            drops = max(drops, (0.30 + 0.1 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 70.0, max(floor(4.0 * lenScale), 2.0),
                                                  rain * (0.10 + 0.3 * fine), 3.0));
-            drops = max(drops, (0.42 + 0.1 * fine) * rainLayer(cell, u_t, slant, 110.0, max(floor(6.0 * lenScale), 2.0),
+            drops = max(drops, (0.42 + 0.1 * fine) * rainLayer(cell, u_t, u_slant, u_grid.y, 110.0, max(floor(6.0 * lenScale), 2.0),
                                                  rain * (0.07 + 0.2 * fine), 17.0));
-            drops = max(drops, 0.58 * rainLayer(cell, u_t, slant, 160.0, max(floor(9.0 * lenScale), 2.0),
+            drops = max(drops, 0.58 * rainLayer(cell, u_t, u_slant, u_grid.y, 160.0, max(floor(9.0 * lenScale), 2.0),
                                                  rain * (0.05 + 0.06 * fine), 41.0));
             drops = max(drops, 0.6 * splash(cell, u_t, rain * 0.004 * (1.0 - 0.5 * fine), u_ground));
-            
+
             // Snow: big near flakes, small far ones, slower the further.
-            float snowSlant = slant * \(Double(Tuning.snowSlant)) - 0.1;
+            vec4 snowSlants = vec4(u_slant.xy * \(Double(Tuning.snowSlant)) - 0.1, u_slant.zw);
             float flakes = 0.0;
-            flakes = max(flakes, 0.5 * snowLayer(cell, u_t, snowSlant * 0.7, 9.0, 1.0, snow * 0.55, 5.0));
-            flakes = max(flakes, 0.75 * snowLayer(cell, u_t, snowSlant * 0.85, 14.0, 1.0, snow * 0.45, 23.0));
-            flakes = max(flakes, 1.0 * snowLayer(cell, u_t, snowSlant, 20.0, 2.0, snow * 0.3, 59.0));
+            flakes = max(flakes, 0.5 * snowLayer(cell, u_t, snowSlants * vec4(0.7, 0.7, 1.0, 1.0), u_grid.y, 9.0, 1.0, snow * 0.55, 5.0));
+            flakes = max(flakes, 0.75 * snowLayer(cell, u_t, snowSlants * vec4(0.85, 0.85, 1.0, 1.0), u_grid.y, 14.0, 1.0, snow * 0.45, 23.0));
+            flakes = max(flakes, 1.0 * snowLayer(cell, u_t, snowSlants, u_grid.y, 20.0, 2.0, snow * 0.3, 59.0));
 
             // Premultiplied: the drops and flakes over the fog.
             vec3 color = u_fog.rgb * fogAlpha;

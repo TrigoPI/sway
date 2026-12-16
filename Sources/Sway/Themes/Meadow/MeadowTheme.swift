@@ -224,6 +224,7 @@ final class MeadowTheme: Theme {
         cycleTime = cycle
         followTheSun(time: time)
         followTheWeather(time: time)
+        veil.update(time: Float(cycle))
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             grass.layOut(obstacles)
@@ -262,6 +263,7 @@ final class MeadowTheme: Theme {
     private func timeWrapped() {
         cloudOffsets += calmCloudSpeeds * cloudPace * Tuning.period
         writeDrift()
+        veil.settle()
     }
 
     private func writeDrift() {
@@ -317,7 +319,7 @@ final class MeadowTheme: Theme {
         }
         let weather = SIMD4<Float>(shown.cover, shownSnowCover, self.palette.haze, shown.wind * Float(wind.direction))
         if weatherUniform.vectorFloat4Value != weather { weatherUniform.vectorFloat4Value = weather }
-        veil.show(shown, palette: self.palette)
+        veil.show(shown, palette: self.palette, time: Float(cycleTime))
         wind.strength = CGFloat(shown.wind)
         // A strong wind hurries the clouds along.
         setCloudPace(1 + Double(Tuning.cloudHurry * max(shown.wind - 0.5, 0)))
