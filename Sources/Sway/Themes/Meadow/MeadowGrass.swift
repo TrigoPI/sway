@@ -126,6 +126,14 @@ final class MeadowGrass {
         }
     }
 
+    /// Multiplies every tuft by `color`, for the time of day.
+    func tint(_ color: NSColor) {
+        for tuft in tufts {
+            tuft.node.color = color
+            tuft.node.colorBlendFactor = 1
+        }
+    }
+
     /// Fades out the tufts an icon area overlaps.
     func layOut(_ obstacles: [CGRect]) {
         for index in tufts.indices {

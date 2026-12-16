@@ -107,6 +107,14 @@ final class MeadowLeaves {
         }
     }
 
+    /// Multiplies every leaf by `color`, for the time of day.
+    func tint(_ color: NSColor) {
+        for leaf in leaves {
+            leaf.node.color = color
+            leaf.node.colorBlendFactor = 1
+        }
+    }
+
     /// - Parameter mouse: the pointer in screen points.
     /// - Returns: false: leaves only drift, so they never need the full frame rate.
     func update(dt: CGFloat, mouse: CGPoint?, wind: MeadowWind) -> Bool {

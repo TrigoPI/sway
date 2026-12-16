@@ -2,9 +2,15 @@ import AppKit
 import SpriteKit
 import simd
 
-/// A sunny meadow by day in pixel art: a blue sky, lighter towards the
-/// horizon, with big clouds drifting across it, a row of rounded leafy trees
-/// and a bright lawn at their foot. The leaves sway in a breeze.
+/// A meadow in pixel art: a sky, lighter towards the horizon, with big
+/// clouds drifting across it, a row of rounded leafy trees and a lawn at
+/// their foot. The leaves sway in a breeze.
+///
+/// It follows the Mac's clock: a `SunClock` says where the sun stands and a
+/// `MeadowPalette` gives the colours for it (dawn, day, dusk, night). They
+/// are worked out again only every `Tuning.paletteInterval` and written only
+/// when they change: the sky's and clouds' colours and a tint the rest of the
+/// scene is multiplied by.
 ///
 /// Everything is one full-screen sprite with a fragment shader. The sky is
 /// worked out in the shader from a few colours, so another palette can drive
@@ -27,19 +33,30 @@ final class MeadowTheme: Theme {
         /// their texture twice and the far ones once, and the sway's
         /// frequencies are multiples of 2π over it, so all of it loops.
         static let period: Double = 1800
+        /// Seconds of the clock between two looks at the sun. The light
+        /// changes slowly enough that nothing is seen to jump.
+        static let paletteInterval: Double = 30
+        /// The shortest wait between two looks, in real seconds, when
+        /// `SWAY_TIME_SPEED` runs the clock faster.
+        static let shortestPaletteInterval: Double = 0.25
+        /// A palette change smaller than this (in a channel, 0…1) is not written.
+        static let paletteThreshold: Float = 0.5 / 255
     }
 
-    /// The day's colours, passed to the shader once.
-    enum Sky {
-        static let top = Pixel(0x3B8FD4)
-        static let horizon = Pixel(0x8BCFEB)
-        /// A cloud's shaded underside, its body and its sunlit top.
-        static let cloudShade = Pixel(0xA9D4EE)
-        static let cloudLight = Pixel(0xEEF2EA)
-        static let cloudHighlight = Pixel(0xFFF4D4)
-    }
+    /// Where the sun is; set its coordinate for the real sun there.
+    var clock = SunClock()
+    private(set) var palette = MeadowPalette.day
+    /// Scene time of the next look at the sun; nil before the first.
+    private var nextPaletteCheck: CGFloat?
 
     private let timeUniform = SKUniform(name: "u_t", float: 0)
+    private let skyTopUniform = SKUniform(name: "u_sky_top", vectorFloat3: .zero)
+    private let skyHorizonUniform = SKUniform(name: "u_sky_horizon", vectorFloat3: .zero)
+    private let cloudShadeUniform = SKUniform(name: "u_cloud_shade", vectorFloat3: .zero)
+    private let cloudLightUniform = SKUniform(name: "u_cloud_light", vectorFloat3: .zero)
+    private let cloudHighlightUniform = SKUniform(name: "u_cloud_highlight", vectorFloat3: .zero)
+    private let tintUniform = SKUniform(name: "u_tint", vectorFloat3: .one)
+    private let glowUniform = SKUniform(name: "u_glow", vectorFloat4: .zero)
     /// What bends the grass; its strength turns a calm day into a storm.
     var wind = MeadowWind()
     private let grass = MeadowGrass()
@@ -67,11 +84,9 @@ final class MeadowTheme: Theme {
                 SKUniform(name: "u_clouds_near", texture: clouds.near.texture()),
                 SKUniform(name: "u_clouds_far", texture: clouds.far.texture()),
                 SKUniform(name: "u_cloud_width", float: Float(clouds.width)),
-                Self.color("u_sky_top", Sky.top),
-                Self.color("u_sky_horizon", Sky.horizon),
-                Self.color("u_cloud_shade", Sky.cloudShade),
-                Self.color("u_cloud_light", Sky.cloudLight),
-                Self.color("u_cloud_highlight", Sky.cloudHighlight),
+                skyTopUniform, skyHorizonUniform,
+                cloudShadeUniform, cloudLightUniform, cloudHighlightUniform,
+                tintUniform, glowUniform,
                 timeUniform,
             ]
         )
@@ -81,12 +96,15 @@ final class MeadowTheme: Theme {
         grass.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, zPosition: 0)
         leaves.build(in: scene, size: size, pixel: Tuning.pixel, canopy: backdrop.canopy,
                      lawnTop: lawnTop, zPosition: 0)
+        apply(MeadowPalette.at(clock.sun(at: clock.now())))
+        nextPaletteCheck = nil
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // Wrapping keeps the shader's float precise for days; the drift and
         // the sway both loop over the period.
         timeUniform.floatValue = Float(Double(time).truncatingRemainder(dividingBy: Tuning.period))
+        followTheSun(time: time)
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             grass.layOut(obstacles)
@@ -97,9 +115,41 @@ final class MeadowTheme: Theme {
         return grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
     }
 
-    private static func color(_ name: String, _ pixel: Pixel) -> SKUniform {
-        SKUniform(name: name, vectorFloat3: vector_float3(Float(pixel.r) / 255, Float(pixel.g) / 255,
-                                                          Float(pixel.b) / 255))
+    // MARK: - Time of day
+
+    /// Looks at the sun every `paletteInterval` of the clock; never asks for
+    /// the full frame rate, the light changes far too slowly.
+    private func followTheSun(time: CGFloat) {
+        guard let next = nextPaletteCheck else {
+            nextPaletteCheck = time + CGFloat(Self.paletteWait)
+            return
+        }
+        guard time >= next else { return }
+        nextPaletteCheck = time + CGFloat(Self.paletteWait)
+        let palette = MeadowPalette.at(clock.sun(at: clock.now()))
+        if palette.distance(to: self.palette) >= Tuning.paletteThreshold { apply(palette) }
+    }
+
+    /// Real seconds between two looks at the sun: `paletteInterval` of the
+    /// clock, however fast it runs.
+    private static let paletteWait: Double = {
+        let speed = SunClock.Override.launch.speed ?? 1
+        return max(Tuning.paletteInterval / speed, Tuning.shortestPaletteInterval)
+    }()
+
+    private func apply(_ palette: MeadowPalette) {
+        self.palette = palette
+        skyTopUniform.vectorFloat3Value = palette.skyTop
+        skyHorizonUniform.vectorFloat3Value = palette.skyHorizon
+        cloudShadeUniform.vectorFloat3Value = palette.cloudShade
+        cloudLightUniform.vectorFloat3Value = palette.cloudLight
+        cloudHighlightUniform.vectorFloat3Value = palette.cloudHighlight
+        tintUniform.vectorFloat3Value = palette.tint
+        glowUniform.vectorFloat4Value = palette.glow
+        let tint = NSColor(srgbRed: CGFloat(palette.tint.x), green: CGFloat(palette.tint.y),
+                           blue: CGFloat(palette.tint.z), alpha: 1)
+        grass.tint(tint)
+        leaves.tint(tint)
     }
 
     // MARK: - Shader
@@ -145,6 +195,9 @@ final class MeadowTheme: Theme {
         float edge = clamp((level - band - 0.5) * 3.0 + 0.5, 0.0, 1.0);
         band = min(band + step(bayer4(cell), edge), SKY_BANDS - 1.0);
         vec3 sky = mix(u_sky_horizon, u_sky_top, band / (SKY_BANDS - 1.0));
+        // At dawn and dusk, a band of light low down.
+        float low = 1.0 - band / (SKY_BANDS - 1.0);
+        sky = mix(sky, u_glow.rgb, u_glow.a * low * low * low);
         vec3 color = sky;
 
         // Far clouds, slower and hazier, then near ones.
@@ -154,7 +207,7 @@ final class MeadowTheme: Theme {
         color = mix(color, cloudColor(near.r, u_cloud_shade, u_cloud_light, u_cloud_highlight), step(0.5, near.a));
 
         vec4 still = texture2D(u_texture, (cell + 0.5) / u_grid);
-        color = mix(color, still.rgb, step(0.5, still.a));
+        color = mix(color, still.rgb * u_tint, step(0.5, still.a));
 
         // The breeze: crowns sway more the higher they reach, by whole art
         // pixels so the leaves stay crisp.
@@ -162,7 +215,7 @@ final class MeadowTheme: Theme {
         float sway = weight * (0.9 * sin(u_t * W * 131.0 + cell.y * 0.05 + cell.x * 0.012)
                              + 0.45 * sin(u_t * W * 337.0 + cell.x * 0.07 + cell.y * 0.03));
         vec4 leaf = texture2D(u_foliage, (cell - vec2(floor(sway + 0.5), 0.0) + 0.5) / u_grid);
-        color = mix(color, leaf.rgb, step(0.5, leaf.a));
+        color = mix(color, leaf.rgb * u_tint, step(0.5, leaf.a));
 
         gl_FragColor = vec4(color, 1.0);
     }
