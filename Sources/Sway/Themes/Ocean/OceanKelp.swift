@@ -13,7 +13,9 @@ import simd
 /// the screen, a row of springs per layer (`Tuning.buckets`) is dragged the
 /// way the mouse goes and pushed away from it, then swings back past rest
 /// and settles; the shader bends each plant from its foot by the spring
-/// under it, more towards its tip. The CPU only integrates those springs,
+/// under it, more towards its tip. The water's caustics play over the
+/// plants (the same net, `OceanTheme.causticSource`), so they catch the
+/// light the water shows. The CPU only integrates those springs,
 /// while one is moving, and sets the tint the time of day picks.
 ///
 /// Three kinds, each with its own variations of height, curve and colour:
@@ -101,8 +103,10 @@ final class OceanKelp {
     ///   - fishZ: the farthest school's z; a layer sits at `fishZ + layer`.
     ///   - water: the water's colour at a height (share of the screen's), for the fog.
     ///   - timeUniform: the theme's `u_t`, wrapped at 120 s.
+    ///   - lightUniform: the theme's `u_rays`, the light's colour and strength.
     func build(in parent: SKNode, size: CGSize, pixel: CGFloat, fishZ: CGFloat,
-               water: (CGFloat) -> (r: Double, g: Double, b: Double), timeUniform: SKUniform) {
+               water: (CGFloat) -> (r: Double, g: Double, b: Double),
+               timeUniform: SKUniform, lightUniform: SKUniform) {
         self.width = Float(size.width)
         let columns = Int((size.width / pixel).rounded(.up))
         let screenRows = Int((size.height / pixel).rounded(.up))
@@ -154,7 +158,8 @@ final class OceanKelp {
                 SKUniform(name: "u_grid", vectorFloat2: SIMD2(Float(width), Float(rows))),
                 SKUniform(name: "u_origin", vectorFloat2: SIMD2(Float(sprite.position.x), Float(size.width))),
                 SKUniform(name: "u_sway", vectorFloat2: SIMD2(layer.sway, Float(Double(screenRows) * layer.height.upperBound))),
-                timeUniform, tintUniform,
+                SKUniform(name: "u_height", float: Float(size.height)),
+                timeUniform, tintUniform, lightUniform,
             ] + bendUniforms)
             parent.addChild(sprite)
         }
@@ -317,12 +322,15 @@ final class OceanKelp {
     /// sprite starts and the screen's width, in points; u_sway how far the
     /// tallest sway (art pixels) and how tall they are (art pixels);
     /// u_bend0…5 the mouse's springs along the screen (tip bend, art
-    /// pixels); u_tint the time of day.
+    /// pixels); u_tint the time of day; u_rays the light's colour and
+    /// strength and u_height the screen's height, for the caustics.
     private static let shaderSource = """
     #define PIXEL \(Double(OceanTheme.Tuning.pixel))
     #define LAST_BUCKET \(Double(Tuning.buckets - 1))
     // Frequencies are multiples of W = 2π/120, so the swell loops when u_t wraps.
     #define W 0.0523599
+
+    \(OceanTheme.causticSource)
 
     void main() {
         vec2 cell = floor(v_tex_coord * u_grid);
@@ -349,6 +357,13 @@ final class OceanKelp {
         vec2 source = vec2(cell.x - floor(shift + 0.5), cell.y);
         float inside = step(0.0, source.x) * step(source.x, u_grid.x - 1.0);
         vec4 c = texture2D(u_texture, (source + 0.5) / u_grid) * inside;
+
+        // The caustics catch the plants, art pixel by art pixel, fainter
+        // deeper down.
+        vec2 at = vec2(u_origin.x, 0.0) + (cell + 0.5) * PIXEL;
+        float light = caustic(at) * (0.35 + 0.65 * clamp(at.y / u_height, 0.0, 1.0)) * u_rays.w;
+        float lit = step(0.45, light);
+        c.rgb = mix(c.rgb, min(c.rgb * 1.45 + u_rays.rgb * 0.08, vec3(1.0)) * c.a, lit * 0.7);
         gl_FragColor = vec4(c.rgb * u_tint, c.a);
     }
     """

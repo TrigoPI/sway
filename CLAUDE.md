@@ -189,8 +189,10 @@ macOS 14+, universal (arm64 + x86_64).
       side and from well under the surface, which never shows. The water is
       in one `PixelatedLayer` like the Pond: one shader draws it in flat bands
       darkening with depth (dithered on the art pixel grid), light
-      shimmering in the top band and rays of light slanting down from the
-      surface, on loops of `u_t`. The fish are **not** in
+      shimmering in the top band, rays of light slanting down from the
+      surface and caustics (a net of light, `OceanTheme.causticSource`,
+      shared with the kelp's shader) wavering through the upper water, on
+      loops of `u_t`. The fish are **not** in
       that layer (there they could only step by whole art pixels, which
       reads as a staircase): they are drawn at the screen's resolution, their
       art scaled up with `.nearest`, and glide by device pixels.
@@ -212,7 +214,8 @@ macOS 14+, universal (arm64 + x86_64).
       like a hand through water, never as a lens: a row of springs along
       the screen per layer is dragged its way and pushed aside, then swings
       back and settles; the shader bends each plant from its foot by the
-      spring under it. The CPU integrates those springs only while one
+      spring under it. The water's caustics play over the plants. The CPU
+      integrates those springs only while one
       moves (the theme keeps the full rate until they rest). Not faded
       under icons.
     - `Ocean/OceanBubbles.swift` — bubbles rising from the bottom on the

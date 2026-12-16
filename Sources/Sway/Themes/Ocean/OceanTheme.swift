@@ -154,7 +154,7 @@ final class OceanTheme: Theme {
                          drawn: Array(repeating: (SIMD2(Int32.min, Int32.min), 0, 0), count: count))
         }
         kelp.build(in: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
-                   water: { Self.water(atHeight: $0) }, timeUniform: timeUniform)
+                   water: { Self.water(atHeight: $0) }, timeUniform: timeUniform, lightUniform: raysUniform)
         predators = OceanPredators(textures: textures, parent: fishNode, size: size,
                                    pixel: Tuning.pixel, fishZ: Layer.fish)
         bubbles = OceanBubbles(parent: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
@@ -316,11 +316,31 @@ final class OceanTheme: Theme {
 
     // MARK: - Shaders
 
+    /// Caustics: the net of light the waves above focus, as a function of a
+    /// point in the scene's points, 0…1, bright along wavering lines that
+    /// cross. Shared by the water and the kelp so the light on the kelp is
+    /// the water's; needs `W` and `u_t`. Frequencies are multiples of W, so
+    /// the net loops when u_t wraps.
+    static let causticSource = """
+    float caustic(vec2 p) {
+        vec2 q = p * 0.011;
+        float t = u_t * W;
+        q += 0.55 * vec2(sin(q.y * 1.3 + t * 4.0), sin(q.x * 1.1 - t * 3.0));
+        q += 0.35 * vec2(sin(q.y * 2.3 - t * 6.0), sin(q.x * 2.1 + t * 5.0));
+        float a = sin(q.x * 2.0 + t * 7.0) + sin(q.y * 2.6 - t * 5.0);
+        float b = sin((q.x - q.y) * 1.7 - t * 6.0) + sin((q.x + q.y) * 1.2 + t * 8.0);
+        float la = 1.0 - smoothstep(0.0, 0.3, abs(a));
+        float lb = 1.0 - smoothstep(0.0, 0.3, abs(b));
+        return max(la, lb);
+    }
+    """
+
     /// The water: bands of colour from the top of the screen down to the
     /// depths, their edges broken by an ordered dither on the art pixel grid,
     /// streaks of light shimmering in the top band, and rays of light
-    /// slanting down from the surface, all fading with depth. The colours,
-    /// the rays' strength and their slant come from the time of day.
+    /// slanting down from the surface, and caustics wavering through the
+    /// upper water, all fading with depth. The colours, the light's
+    /// strength and the rays' slant come from the time of day.
     private static let waterShaderSource = """
     // Frequencies are multiples of W = 2π/120, so the pattern loops when u_t wraps.
     #define W 0.0523599
@@ -335,6 +355,8 @@ final class OceanTheme: Theme {
     float bayer4(vec2 a) {
         return bayer2(0.5 * a) * 0.25 + bayer2(a);
     }
+
+    \(causticSource)
 
     void main() {
         vec2 p = v_tex_coord * u_size;
@@ -367,6 +389,12 @@ final class OceanTheme: Theme {
         float ray = pow(shafts, 5.0) * (0.6 + 0.4 * fine) * pow(1.0 - depth, 1.6) * u_rays.w;
         float lit = step(bayer4(cell + vec2(2.0, 1.0)), ray * 1.6);
         color = mix(color, u_rays.rgb, lit * 0.16 + ray * 0.10);
+
+        // Caustics: the net of light, brighter in the shafts, fading with
+        // depth, dithered on the grid.
+        float net = caustic(p) * pow(1.0 - depth, 1.3) * u_rays.w * (0.7 + ray * 1.5);
+        float glint = step(bayer4(cell + vec2(1.0, 3.0)), net * 1.3);
+        color = mix(color, u_rays.rgb, glint * 0.12);
 
         gl_FragColor = vec4(color, 1.0);
     }
