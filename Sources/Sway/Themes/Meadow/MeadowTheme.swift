@@ -13,6 +13,9 @@ import simd
 /// pixel. The shader layers them: sky, far clouds, near clouds, the still
 /// layer, then the crowns shifted by whole art pixels to sway. Clouds drift by
 /// whole art pixels too and loop on `u_t`, so the CPU only passes the time.
+///
+/// Over the lawn stand tufts of grass (`MeadowGrass`), leaning in the wind
+/// (`MeadowWind`, which the theme owns) and brushed aside by a moving mouse.
 final class MeadowTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
@@ -36,6 +39,10 @@ final class MeadowTheme: Theme {
     }
 
     private let timeUniform = SKUniform(name: "u_t", float: 0)
+    /// What bends the grass; its strength turns a calm day into a storm.
+    var wind = MeadowWind()
+    private let grass = MeadowGrass()
+    private var obstacles: [CGRect] = []
 
     func build(in scene: SKScene) {
         let size = scene.size
@@ -67,13 +74,21 @@ final class MeadowTheme: Theme {
             ]
         )
         scene.addChild(meadow)
+
+        grass.build(in: scene, size: size, pixel: Tuning.pixel,
+                    lawnTop: MeadowBackdrop.groundRow(height: rows), zPosition: 0)
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // Wrapping keeps the shader's float precise for days; the drift and
         // the sway both loop over the period.
         timeUniform.floatValue = Float(Double(time).truncatingRemainder(dividingBy: Tuning.period))
-        return false
+        if obstacles != self.obstacles {
+            self.obstacles = obstacles
+            grass.layOut(obstacles)
+        }
+        wind.advance(dt: dt)
+        return grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
     }
 
     private static func color(_ name: String, _ pixel: Pixel) -> SKUniform {

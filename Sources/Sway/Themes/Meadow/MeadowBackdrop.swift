@@ -37,6 +37,11 @@ struct MeadowBackdrop {
     let background: PixelCanvas
     let foliage: PixelCanvas
 
+    /// The lawn's top row, in art pixels from the bottom, on a grid this many rows tall.
+    static func groundRow(height: Int) -> Int {
+        max(Int(Double(height) * Tuning.ground), 3)
+    }
+
     init(width: Int, height: Int) {
         let layout = Layout(width: width, height: height)
         var background = PixelCanvas(width: width, height: height)
@@ -83,7 +88,7 @@ struct MeadowBackdrop {
             self.width = width
             self.height = height
             let h = Double(height)
-            groundRow = max(Int(h * Tuning.ground), 3)
+            groundRow = MeadowBackdrop.groundRow(height: height)
             var random = SeededRandom(seed: Tuning.seed ^ 0x7EE)
             var trees: [Tree] = []
             // The back row, smaller and higher, then the front row between its trees.
