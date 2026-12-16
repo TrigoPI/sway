@@ -30,7 +30,7 @@ struct MeadowRainbow {
     private var lastShower: Double?
     /// 0 none to 1 at its brightest.
     private(set) var strength: Double = 0
-    private var random = SeededRandom(seed: 0x4A1_7B0)
+    private var random = SeededRandom(seed: 0x4A1_7B0 ^ MeadowEvent.seed)
 
     /// Shows one now, whatever the weather.
     mutating func appear() {

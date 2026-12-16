@@ -34,7 +34,7 @@ final class MeadowShootingStars {
     private var life: CGFloat = 0
     private var out = false
     private var due: CGFloat = 0
-    private var random = SeededRandom(seed: Tuning.seed)
+    private var random = SeededRandom(seed: Tuning.seed ^ MeadowEvent.seed)
     /// How welcome they are, 0 (none) to 1.
     var welcome: CGFloat = 0
 

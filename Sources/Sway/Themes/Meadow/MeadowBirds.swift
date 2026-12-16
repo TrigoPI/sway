@@ -53,7 +53,7 @@ final class MeadowBirds {
     private var size: CGSize = .zero
     private var pixel: CGFloat = 4
     private var due: CGFloat = 0
-    private var random = SeededRandom(seed: Tuning.seed)
+    private var random = SeededRandom(seed: Tuning.seed ^ MeadowEvent.seed)
     /// How welcome birds are, 0 (none come) to 1: the longer the wait between
     /// flocks, the lower it is. A flock in the air finishes its crossing.
     var welcome: CGFloat = 0

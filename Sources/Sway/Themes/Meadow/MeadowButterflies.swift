@@ -56,7 +56,7 @@ final class MeadowButterflies {
     private var size: CGSize = .zero
     private var pixel: CGFloat = 4
     private var due: CGFloat = 0
-    private var random = SeededRandom(seed: Tuning.seed)
+    private var random = SeededRandom(seed: Tuning.seed ^ MeadowEvent.seed)
     /// How welcome butterflies are, 0 (none come, those out leave) to 1.
     var welcome: CGFloat = 0
 
