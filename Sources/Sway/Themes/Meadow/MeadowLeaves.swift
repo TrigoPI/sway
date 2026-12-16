@@ -80,6 +80,9 @@ final class MeadowLeaves {
     private var due: CGFloat = 0
     private var random = SeededRandom(seed: Tuning.seed)
     private var lastMouse: CGPoint?
+    /// How many leaves let go, against the wind's own rate: more in rain,
+    /// none in snow.
+    var abundance: CGFloat = 1
 
     /// - Parameters:
     ///   - canopy: per art column, the rows the tree crowns cover.
@@ -154,7 +157,7 @@ final class MeadowLeaves {
     private func release(dt: CGFloat, wind: MeadowWind) {
         guard !canopyColumns.isEmpty else { return }
         let s = min(max(wind.strength, 0), 1)
-        let rate = Tuning.release.calm + (Tuning.release.storm - Tuning.release.calm) * s
+        let rate = (Tuning.release.calm + (Tuning.release.storm - Tuning.release.calm) * s) * max(abundance, 0)
         // Tries come at twice the rate; between gusts most are let pass.
         due += dt * rate * 2
         while due >= 1 {

@@ -28,6 +28,17 @@ import simd
 /// fireflies drift low over the lawn (`Fireflies`, `Fireflies.Look.meadow`),
 /// coming out at dusk on the palette's cadence; by day they are hidden and
 /// not updated.
+///
+/// It shows the `weather` it is given. A change fades in over
+/// `Tuning.weatherFade`, in small steps on a timer of its own (never the
+/// full frame rate): the shown weather (`MeadowWeather`) eases towards the
+/// new one and the palette is `adjusted(for:)` it. Clouds cover the sky as
+/// the cover grows (`MeadowClouds.deck`), greying it; rain, snow and fog
+/// are drawn in front of everything by `MeadowVeil`. Snow settles: the
+/// lawn, the tops of the crowns and the grass whiten while it snows
+/// (`snowCover`, over minutes) and clear slowly after. The weather sets the
+/// wind's strength; rain keeps the fireflies in and shakes more leaves
+/// down, snow none.
 final class MeadowTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
@@ -46,11 +57,47 @@ final class MeadowTheme: Theme {
         static let shortestPaletteInterval: Double = 0.25
         /// A palette change smaller than this (in a channel, 0…1) is not written.
         static let paletteThreshold: Float = 0.5 / 255
+        /// Seconds a change of weather takes to fade in, and between two of
+        /// its steps.
+        static let weatherFade: Float = 5
+        static let weatherStep: Double = 0.25
+        /// Seconds between two looks at the settled snow while only it changes.
+        static let snowStep: Double = 2
+        /// Seconds for snow to cover the lawn at the lightest and the
+        /// heaviest fall, and for a full cover to melt.
+        static let snowSettling: (light: Float, heavy: Float) = (900, 240)
+        static let snowMelting: Float = 1500
+        /// A change of the settled snow smaller than this is not written.
+        static let snowThreshold: Float = 0.01
     }
+
+    /// The weather to show; a change fades in over `Tuning.weatherFade`.
+    var weather: Weather = Weather.Override.launch ?? .clear {
+        didSet {
+            guard weather != oldValue else { return }
+            target = MeadowWeather(weather)
+            nextWeatherStep = nil
+        }
+    }
+    /// How much snow lies, 0 (none) to 1 (the lawn white): rises while it
+    /// snows and melts after. Settable, to start with snow already down.
+    var snowCover: Float = 0 {
+        didSet { snowCover = min(max(snowCover, 0), 1) }
+    }
+    /// The weather as shown, easing towards `target`.
+    private var shown = MeadowWeather()
+    private lazy var target = MeadowWeather(weather)
+    /// Scene time of the next step of the weather; nil to take one at once.
+    private var nextWeatherStep: CGFloat?
+    private var lastWeatherTime: CGFloat?
+    /// The settled snow as last written.
+    private var shownSnowCover: Float = -1
 
     /// Where the sun is; set its coordinate for the real sun there.
     var clock = SunClock()
     private(set) var palette = MeadowPalette.day
+    /// The time of day's palette, before the weather.
+    private var daylight = MeadowPalette.day
     /// Scene time of the next look at the sun; nil before the first.
     private var nextPaletteCheck: CGFloat?
 
@@ -68,8 +115,12 @@ final class MeadowTheme: Theme {
     private let orbPhaseUniform = SKUniform(name: "u_orb_phase", vectorFloat2: .zero)
     private let orbColorUniform = SKUniform(name: "u_orb_color", vectorFloat3: .zero)
     private let orbHaloUniform = SKUniform(name: "u_orb_halo", vectorFloat4: .zero)
-    /// The sun or the moon, as last written; nil before the first.
+    private let weatherUniform = SKUniform(name: "u_weather", vectorFloat4: .zero)
+    private let mistUniform = SKUniform(name: "u_mist", vectorFloat3: .zero)
+    /// The sun or the moon, as last worked out; nil before the first.
     private var orb: MeadowOrb?
+    /// It as last written, dimmed by the clouds.
+    private var shownOrb: MeadowOrb?
     /// The backdrop's grid, in art pixels.
     private var columns = 0
     private var rows = 0
@@ -78,6 +129,7 @@ final class MeadowTheme: Theme {
     private let grass = MeadowGrass()
     private let leaves = MeadowLeaves()
     private let fireflies = Fireflies(look: .meadow)
+    private let veil = MeadowVeil()
     private var obstacles: [CGRect] = []
 
     func build(in scene: SKScene) {
@@ -100,7 +152,10 @@ final class MeadowTheme: Theme {
                 SKUniform(name: "u_foliage", texture: backdrop.foliage.texture()),
                 SKUniform(name: "u_clouds_near", texture: clouds.near.texture()),
                 SKUniform(name: "u_clouds_far", texture: clouds.far.texture()),
+                SKUniform(name: "u_clouds_deck", texture: clouds.deck.texture()),
                 SKUniform(name: "u_cloud_width", float: Float(clouds.width)),
+                SKUniform(name: "u_ground", float: Float(MeadowBackdrop.groundRow(height: rows))),
+                weatherUniform, mistUniform,
                 skyTopUniform, skyHorizonUniform,
                 cloudShadeUniform, cloudLightUniform, cloudHighlightUniform,
                 tintUniform, glowUniform, starsUniform, desaturationUniform,
@@ -117,7 +172,16 @@ final class MeadowTheme: Theme {
         // Over the grass and the leaves, which reach up to half a step.
         fireflies.build(in: scene, size: size, fireflies: Fireflies.textures(), moths: [],
                         pixel: Tuning.pixel, zPosition: 1)
+        // In front of the grass and the leaves, behind the fireflies, which glow through it.
+        veil.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, time: timeUniform,
+                   zPosition: 0.9)
+        // The weather at launch shows at once.
+        shown = target
+        shownSnowCover = -1
+        nextWeatherStep = nil
+        lastWeatherTime = nil
         orb = nil
+        shownOrb = nil
         lookAtTheSky(writingAll: true)
         nextPaletteCheck = nil
     }
@@ -127,6 +191,7 @@ final class MeadowTheme: Theme {
         // the sway both loop over the period.
         timeUniform.floatValue = Float(Double(time).truncatingRemainder(dividingBy: Tuning.period))
         followTheSun(time: time)
+        followTheWeather(time: time)
         if obstacles != self.obstacles {
             self.obstacles = obstacles
             grass.layOut(obstacles)
@@ -159,10 +224,77 @@ final class MeadowTheme: Theme {
     private func lookAtTheSky(writingAll: Bool) {
         let date = clock.now()
         let sun = clock.sun(at: date)
-        let palette = MeadowPalette.at(sun)
-        if writingAll || palette.distance(to: self.palette) >= Tuning.paletteThreshold { apply(palette) }
-        let orb = MeadowOrb.at(sun, date: date, columns: columns, rows: rows)
-        if self.orb.map({ orb.distance(to: $0) >= Tuning.paletteThreshold }) ?? true { apply(orb) }
+        daylight = MeadowPalette.at(sun)
+        orb = MeadowOrb.at(sun, date: date, columns: columns, rows: rows)
+        show(writingAll: writingAll)
+    }
+
+    /// Writes the palette under the shown weather, the sun or the moon behind
+    /// its clouds and what the weather draws, each only if it changed enough.
+    private func show(writingAll: Bool) {
+        let palette = daylight.adjusted(for: shown)
+        let paletteChanged = writingAll || palette.distance(to: self.palette) >= Tuning.paletteThreshold
+        if paletteChanged { apply(palette) }
+        if var orb {
+            // Clouds dim the halo; the cover hides the disc itself.
+            orb.halo.w *= 1 - 0.9 * max(shown.gloom, shown.fog)
+            if shownOrb.map({ orb.distance(to: $0) >= Tuning.paletteThreshold }) ?? true { apply(orb) }
+        }
+        let snowChanged = abs(snowCover - shownSnowCover) >= Tuning.snowThreshold
+            || (snowCover == 0) != (shownSnowCover <= 0)
+        if paletteChanged || snowChanged {
+            shownSnowCover = snowCover
+            mistUniform.vectorFloat3Value = self.palette.mist
+            grass.settle(snow: snowCover * 0.75, color: Self.snow(in: self.palette))
+        }
+        let weather = SIMD4<Float>(shown.cover, shownSnowCover, self.palette.haze, 0)
+        if weatherUniform.vectorFloat4Value != weather { weatherUniform.vectorFloat4Value = weather }
+        veil.show(shown, palette: self.palette)
+        wind.strength = CGFloat(shown.wind)
+        // Rain shakes more leaves down; snow leaves none to fall.
+        leaves.abundance = CGFloat((1 + 0.8 * shown.rain) * max(1 - 3 * shown.snow, 0))
+        // Fireflies stay in out of the rain and the snow.
+        let wet = min((shown.rain + shown.snow) * 3, 1)
+        fireflies.setIntensity(CGFloat(daylight.fireflies * (1 - wet)))
+    }
+
+    /// Settled snow's colour in this light, as the grass needs it: already
+    /// greyed and tinted like the rest of the scene.
+    private static func snow(in palette: MeadowPalette) -> SIMD3<Float> {
+        let white = SIMD3<Float>(0.90, 0.94, 1.0)
+        let luma = simd_dot(white, SIMD3(0.30, 0.59, 0.11))
+        let shaded = simd_mix(white, SIMD3(repeating: luma), SIMD3(repeating: palette.desaturation)) * palette.tint
+        return simd_min(simd_mix(shaded, palette.mist, SIMD3(repeating: palette.haze)), SIMD3(repeating: 1))
+    }
+
+    // MARK: - Weather
+
+    /// Steps the shown weather towards the one given, and the settled snow,
+    /// on a timer of their own; does nothing while both are still.
+    private func followTheWeather(time: CGFloat) {
+        let snowing = shown.snow > 0.01
+        let settling = snowing ? snowCover < 1 : snowCover > 0
+        guard shown != target || settling else {
+            lastWeatherTime = nil
+            return
+        }
+        if let next = nextWeatherStep, time < next { return }
+        let elapsed = Float(lastWeatherTime.map { time - $0 } ?? 0)
+        lastWeatherTime = time
+        let fading = shown != target
+        nextWeatherStep = time + CGFloat(fading ? Tuning.weatherStep : Tuning.snowStep)
+
+        if fading {
+            shown = shown.approaching(target, by: elapsed / Tuning.weatherFade)
+        }
+        if snowing {
+            let heaviness = min(max((shown.snow - MeadowWeather.Tuning.lightest) / (1 - MeadowWeather.Tuning.lightest), 0), 1)
+            let seconds = Tuning.snowSettling.light + (Tuning.snowSettling.heavy - Tuning.snowSettling.light) * heaviness
+            snowCover += elapsed / seconds
+        } else if snowCover > 0 {
+            snowCover -= elapsed / Tuning.snowMelting
+        }
+        show(writingAll: false)
     }
 
     /// Real seconds between two looks at the sun: `paletteInterval` of the
@@ -189,12 +321,10 @@ final class MeadowTheme: Theme {
                            blue: CGFloat(sprites.z), alpha: 1)
         grass.tint(tint)
         leaves.tint(tint)
-        // Fireflies glow: never tinted, only brought out.
-        fireflies.setIntensity(CGFloat(palette.fireflies))
     }
 
     private func apply(_ orb: MeadowOrb) {
-        self.orb = orb
+        shownOrb = orb
         orbUniform.vectorFloat4Value = orb.disc
         orbPhaseUniform.vectorFloat2Value = orb.phase
         orbColorUniform.vectorFloat3Value = orb.color
@@ -206,7 +336,9 @@ final class MeadowTheme: Theme {
     /// u_texture is the still layer (clear where the sky shows), u_foliage the
     /// crowns over it, both u_grid texels; u_clouds_near and u_clouds_far are
     /// u_cloud_width texels wide and as tall as the grid, a cloud's tone in
-    /// their red channel.
+    /// their red channel; u_clouds_deck as wide, the grey cover's density in
+    /// red and its mottle in green. u_weather: the cloud cover, the settled
+    /// snow and the haze towards u_mist; u_ground the lawn's top row.
     private static let shaderSource = """
     #define PIXEL \(Double(Tuning.pixel))
     #define PERIOD \(Tuning.period)
@@ -220,6 +352,7 @@ final class MeadowTheme: Theme {
     #define PLUS_ODDS 0.0015
     #define STAR_COLOR vec3(0.86, 0.90, 1.0)
     #define LUMA vec3(0.30, 0.59, 0.11)
+    #define SNOW vec3(0.90, 0.94, 1.0)
 
     // A 4×4 ordered dither, 0..<1.
     float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
@@ -233,9 +366,9 @@ final class MeadowTheme: Theme {
         return tone < 1.5 ? shade : (tone < 2.5 ? light : highlight);
     }
 
-    // A scene colour for the time of day: greyed, then tinted.
-    vec3 shade(vec3 c, vec3 tint, float desaturation) {
-        return mix(c, vec3(dot(c, LUMA)), desaturation) * tint;
+    // A scene colour for the time of day: greyed, then tinted, then hazed.
+    vec3 shade(vec3 c, vec3 tint, float desaturation, vec3 mist, float haze) {
+        return mix(mix(c, vec3(dot(c, LUMA)), desaturation) * tint, mist, haze);
     }
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -309,6 +442,16 @@ final class MeadowTheme: Theme {
         vec3 color = mix(sky, STAR_COLOR, stars);
         color = orbOver(color, cell, u_orb, u_orb_phase, u_orb_color, u_orb_halo);
 
+        // The grey cover, where its density passes what the cover asks: in
+        // patches with a few clouds, a sheet overcast. Behind the cumulus.
+        vec4 deck = texture2D(u_clouds_deck, cloudCoord(cell, 1.0, u_t, u_cloud_width, u_grid.y));
+        float inside = deck.r - (1.0 - 0.78 * pow(u_weather.x, 1.5));
+        float mottle = deck.g - 0.5;
+        // Thin and lit at its edges, heavier where it is thick.
+        float deckTone = 3.0 - step(0.05, inside + mottle * 0.1) - step(0.2, inside + mottle * 0.35);
+        vec3 deckColor = mix(cloudColor(deckTone / 3.0, u_cloud_shade, u_cloud_light, u_cloud_highlight), sky, 0.12);
+        color = mix(color, deckColor, step(0.0, inside) * step(0.3, u_weather.x));
+
         // Far clouds, slower and hazier, then near ones.
         vec4 far = texture2D(u_clouds_far, cloudCoord(cell, 1.0, u_t, u_cloud_width, u_grid.y));
         color = mix(color, mix(cloudColor(far.r, u_cloud_shade, u_cloud_light, u_cloud_highlight), sky, 0.3), step(0.5, far.a));
@@ -316,15 +459,33 @@ final class MeadowTheme: Theme {
         color = mix(color, cloudColor(near.r, u_cloud_shade, u_cloud_light, u_cloud_highlight), step(0.5, near.a));
 
         vec4 still = texture2D(u_texture, (cell + 0.5) / u_grid);
-        color = mix(color, shade(still.rgb, u_tint, u_desaturation), step(0.5, still.a));
+        vec3 ground = still.rgb;
+        // Settled snow on the lawn: the brighter streaks first, in a dither,
+        // until it is all white, the lawn's streaks still showing through.
+        float snowCover = u_weather.y;
+        float lawn = step(cell.y, u_ground - 1.0);
+        float patchy = 0.6 * bayer4(cell) + 0.4 * (1.0 - clamp(dot(still.rgb, LUMA) / 0.7, 0.0, 1.0));
+        float settled = lawn * step(patchy, snowCover * 1.2 - 0.1);
+        ground = mix(ground, SNOW * (0.84 + 0.22 * dot(still.rgb, LUMA)), settled);
+        color = mix(color, shade(ground, u_tint, u_desaturation, u_mist, u_weather.z), step(0.5, still.a));
 
         // The breeze: crowns sway more the higher they reach, by whole art
         // pixels so the leaves stay crisp.
         float weight = clamp((v - 0.15) / 0.35, 0.0, 1.0);
         float sway = weight * (0.9 * sin(u_t * W * 131.0 + cell.y * 0.05 + cell.x * 0.012)
                              + 0.45 * sin(u_t * W * 337.0 + cell.x * 0.07 + cell.y * 0.03));
-        vec4 leaf = texture2D(u_foliage, (cell - vec2(floor(sway + 0.5), 0.0) + 0.5) / u_grid);
-        color = mix(color, shade(leaf.rgb, u_tint, u_desaturation), step(0.5, leaf.a));
+        vec2 leafCell = cell - vec2(floor(sway + 0.5), 0.0);
+        vec4 leaf = texture2D(u_foliage, (leafCell + 0.5) / u_grid);
+        // Settled snow on the crowns: a cap where the sky is just above, one
+        // art pixel thick, then up to three, and on the sunlit tops of the clumps.
+        float clear1 = 1.0 - step(0.5, texture2D(u_foliage, (leafCell + vec2(0.0, 1.5)) / u_grid).a);
+        float clear2 = 1.0 - step(0.5, texture2D(u_foliage, (leafCell + vec2(0.0, 2.5)) / u_grid).a);
+        float clear3 = 1.0 - step(0.5, texture2D(u_foliage, (leafCell + vec2(0.0, 3.5)) / u_grid).a);
+        float cap = max(max(clear1 * step(0.12, snowCover), clear2 * step(0.45, snowCover)),
+                        clear3 * step(0.8, snowCover));
+        float sunlit = step(0.5, dot(leaf.rgb, LUMA)) * step(bayer4(cell), snowCover * 1.3 - 0.35);
+        vec3 crown = mix(leaf.rgb, SNOW * (0.92 + 0.12 * clear1), min(cap + sunlit, 1.0));
+        color = mix(color, shade(crown, u_tint, u_desaturation, u_mist, u_weather.z), step(0.5, leaf.a));
 
         gl_FragColor = vec4(color, 1.0);
     }
