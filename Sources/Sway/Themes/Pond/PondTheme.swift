@@ -11,11 +11,8 @@ import simd
 /// up the screen looks shorter. Things that stand (reeds, flowers) are drawn
 /// upright, and what is lower on screen is nearer, so drawn in front.
 ///
-/// Everything is pixelated as a whole by an effect node: its content is
-/// shrunk by the art pixel's size, so the effect renders it at about one texel
-/// per art pixel, and a shader draws each texel back as one crisp block. Moving
-/// and rotating things stay on the same pixel grid, and the extra pass stays
-/// small.
+/// Everything is pixelated as a whole by a `PixelatedLayer`, so moving and
+/// rotating things stay on the same pixel grid.
 final class PondTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.05, green: 0.15, blue: 0.20, alpha: 1)
 
@@ -90,20 +87,8 @@ final class PondTheme: Theme {
         static let reeds: CGFloat = 5
     }
 
-    private let pixelator = SKEffectNode()
-    /// Holds everything pixelated, shrunk by the art pixel's size inside the
-    /// effect node, which grows it back: the effect renders at about one
-    /// texel per art pixel instead of the screen's full resolution.
-    private let content = SKNode()
-    /// The effect node's render covers its children's frame, and is made again
-    /// whenever that frame changes, which is costly; a clear sprite past the
-    /// screen's edges holds it still. The shader needs it to keep its pixel
-    /// grid fixed to the screen.
-    private var renderFrame: CGRect = .null
-    private let frameUniform = SKUniform(name: "u_frame", vectorFloat4: vector_float4(0, 0, 1, 1))
-    /// One texel of the render, in scene points: the art pixel over the screen's scale.
-    private let texelUniform = SKUniform(name: "u_texel", float: Float(Tuning.pixel / 2))
-    private var screenScale: CGFloat?
+    private let pixelated = PixelatedLayer(pixel: Tuning.pixel, bleed: Tuning.bleed)
+    private var content: SKNode { pixelated.content }
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private var rippleUniforms: [SKUniform] = []
     private var ripples = Array(repeating: Ripple.none, count: Tuning.rippleCount)
@@ -123,23 +108,7 @@ final class PondTheme: Theme {
 
     func build(in scene: SKScene) {
         let size = scene.size
-        pixelator.shouldEnableEffects = true
-        pixelator.shouldRasterize = false
-        pixelator.shader = SKShader(
-            source: Self.pixelShaderSource,
-            uniforms: [SKUniform(name: "u_pixel", float: Float(Tuning.pixel)), frameUniform, texelUniform]
-        )
-        scene.addChild(pixelator)
-        pixelator.setScale(Tuning.pixel)
-        content.setScale(1 / Tuning.pixel)
-        pixelator.addChild(content)
-        let extent = CGRect(origin: .zero, size: size)
-            .insetBy(dx: -Tuning.bleed.width, dy: -Tuning.bleed.height)
-        let frameHolder = SKSpriteNode(color: .clear, size: extent.size)
-        frameHolder.anchorPoint = .zero
-        frameHolder.position = extent.origin
-        frameHolder.zPosition = Layer.water - 1
-        content.addChild(frameHolder)
+        pixelated.build(in: scene, size: size, backZ: Layer.water - 1)
 
         rippleUniforms = (0..<Tuning.rippleCount / 4).map {
             SKUniform(name: "u_r\($0)", matrixFloat4x4: matrix_float4x4())
@@ -166,7 +135,7 @@ final class PondTheme: Theme {
         pads.build(in: content, size: size, clusters: Tuning.clusters, zPosition: Layer.floaters)
         reeds.build(in: content, size: size, zPosition: Layer.reeds)
         tufts.build(in: content, size: size, tuftZ: Layer.reeds, leafZ: Layer.floaters)
-        updateRenderFrame()
+        pixelated.refresh()
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -198,22 +167,8 @@ final class PondTheme: Theme {
         let padsMove = pads.update(dt: dt, time: time, mouse: planeMouse, obstacles: planeObstacles)
         let reedsMove = reeds.update(dt: dt, time: time, mouse: mouse)
         let tuftsMove = tufts.update(dt: dt, time: time, mouse: mouse)
-        updateRenderFrame()
+        pixelated.refresh()
         return isActive || koiFlee || padsMove || reedsMove || tuftsMove
-    }
-
-    /// Hands the pixel shader the frame it renders and the size of its texels,
-    /// when they change; with the frame held still, that is only once.
-    private func updateRenderFrame() {
-        if let scale = pixelator.scene?.view?.window?.backingScaleFactor, scale != screenScale {
-            screenScale = scale
-            texelUniform.floatValue = Float(Tuning.pixel / scale)
-        }
-        let frame = pixelator.calculateAccumulatedFrame()
-        guard frame != renderFrame, frame.width > 0, frame.height > 0 else { return }
-        renderFrame = frame
-        frameUniform.vectorFloat4Value = vector_float4(Float(frame.minX), Float(frame.minY),
-                                                       Float(frame.width), Float(frame.height))
     }
 
     // MARK: - Ripples
@@ -257,19 +212,6 @@ final class PondTheme: Theme {
     }
 
     // MARK: - Shaders
-
-    /// Reads the layer's render back in blocks of u_pixel points, each taking
-    /// the colour of one texel inside it, sampled at that texel's centre so the
-    /// filtering mixes in no neighbour. u_frame is the render's origin and size
-    /// in scene points, so the blocks line up with the screen; u_texel is one
-    /// texel, in scene points.
-    private static let pixelShaderSource = """
-    void main() {
-        vec2 p = u_frame.xy + v_tex_coord * u_frame.zw;
-        vec2 sample = floor(p / u_pixel) * u_pixel + u_texel * 0.5;
-        gl_FragColor = texture2D(u_texture, (sample - u_frame.xy) / u_frame.zw);
-    }
-    """
 
     /// The pond's water in a few flat shades, worked out on the plane: darker
     /// pools, pale glints of light, the stems below (the texture), and rings

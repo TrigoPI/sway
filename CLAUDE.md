@@ -59,6 +59,13 @@ macOS 14+, universal (arm64 + x86_64).
       sets what differs per theme (area, density, moths, blend mode);
       `setIntensity` thins and dims them, and hides them at 0. Used by Forest
       and Meadow.
+    - `PixelatedLayer.swift` — pixelates its content as a whole: an
+      `SKEffectNode` whose content is shrunk by the art pixel's size, so the
+      effect renders at about one texel per art pixel, and a shader draws each
+      texel as a block. A clear sprite past the screen's edges (`bleed`) keeps
+      the effect's frame still: when that frame changes, SpriteKit makes its
+      render again, which costs several points of CPU. Call `refresh()` each
+      frame. Used by Pond.
     - `SunClock.swift` — where the sun stands at a moment: real with a
       coordinate, from fixed sunrise/sunset hours without; reads the wall
       clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
@@ -86,12 +93,8 @@ macOS 14+, universal (arm64 + x86_64).
     - `Pond/PondTheme.swift` — a pixel-art koi pond in three-quarter view. The
       water plane is squashed vertically (`Perspective`); upright things are
       drawn in screen space, lower on screen in front. Everything sits in one
-      `SKEffectNode` whose content is shrunk by the art pixel's size, so the
-      effect renders at about one texel per art pixel and a shader draws each
-      texel as a block. A clear sprite past the screen's edges keeps the
-      effect's frame still: when that frame changes, SpriteKit makes its
-      render again, which cost several points of CPU. Pond textures are drawn
-      without antialiasing and with `.nearest` filtering.
+      `PixelatedLayer` (in `Shared/`). Pond textures are drawn without
+      antialiasing and with `.nearest` filtering.
     - `Pond/PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
       pond's stems under the water (drawn once into the water's texture), its
       koi (a `FishSchool.Look`), its floating pads and leaves (springs to
