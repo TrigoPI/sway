@@ -133,6 +133,8 @@ final class MeadowTheme: Theme {
     private var orb: MeadowOrb?
     /// It as last written, dimmed by the clouds.
     private var shownOrb: MeadowOrb?
+    /// The sun's elevation, in degrees, as last worked out.
+    private var sunElevation: Double = 0
     /// The backdrop's grid, in art pixels.
     private var columns = 0
     private var rows = 0
@@ -141,6 +143,7 @@ final class MeadowTheme: Theme {
     private let grass = MeadowGrass()
     private let leaves = MeadowLeaves()
     private let fireflies = Fireflies(look: .meadow)
+    private let birds = MeadowBirds()
     private let veil = MeadowVeil()
     /// A thunderstorm's flashes; `strike` starts one now.
     let lightning = MeadowLightning()
@@ -198,6 +201,8 @@ final class MeadowTheme: Theme {
         grass.build(in: scene, size: size, pixel: Tuning.pixel, lawnTop: lawnTop, zPosition: 0)
         leaves.build(in: scene, size: size, pixel: Tuning.pixel, canopy: backdrop.canopy,
                      lawnTop: lawnTop, zPosition: 0)
+        // High in the sky, where nothing else is drawn.
+        birds.build(in: scene, size: size, pixel: Tuning.pixel, zPosition: 0)
         // Over the grass and the leaves, which reach up to half a step.
         fireflies.build(in: scene, size: size, fireflies: Fireflies.textures(), moths: [],
                         pixel: Tuning.pixel, zPosition: 1)
@@ -213,6 +218,7 @@ final class MeadowTheme: Theme {
         shownOrb = nil
         lookAtTheSky(writingAll: true)
         nextPaletteCheck = nil
+        if MeadowEvent.launch == .birds { birds.sendFlock(wind: wind) }
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -233,6 +239,7 @@ final class MeadowTheme: Theme {
         wind.advance(dt: dt)
         // Leaves only drift: they never ask for the full frame rate.
         _ = leaves.update(dt: dt, mouse: mouse, wind: wind)
+        _ = birds.update(dt: dt, wind: wind)
         let fleeing = fireflies.update(dt: dt, time: time, mouse: mouse)
         let bending = grass.update(dt: dt, time: time, mouse: mouse, wind: wind)
         // A flash needs the full frame rate for its half second.
@@ -294,6 +301,7 @@ final class MeadowTheme: Theme {
     private func lookAtTheSky(writingAll: Bool) {
         let date = clock.now()
         let sun = clock.sun(at: date)
+        sunElevation = sun.elevation
         daylight = MeadowPalette.at(sun)
         orb = MeadowOrb.at(sun, date: date, columns: columns, rows: rows)
         show(writingAll: writingAll)
@@ -329,6 +337,10 @@ final class MeadowTheme: Theme {
         // Fireflies stay in out of the rain and the snow.
         let wet = min((shown.rain + shown.snow) * 3, 1)
         fireflies.setIntensity(CGFloat(daylight.fireflies * (1 - wet)))
+        // Birds fly from dawn to dusk in fair weather.
+        let day = min(max((sunElevation + 2) / 8, 0), 1)
+        let foul = max(min(shown.rain * 3, 1), min(shown.snow * 3, 1), shown.thunder, shown.fog)
+        birds.welcome = CGFloat(day) * CGFloat((1 - foul) * (1 - 0.6 * shown.gloom))
     }
 
     /// Settled snow's colour in this light, as the grass needs it: already
@@ -396,6 +408,7 @@ final class MeadowTheme: Theme {
                            blue: CGFloat(sprites.z), alpha: 1)
         grass.tint(tint)
         leaves.tint(tint)
+        birds.tint(tint)
     }
 
     private func apply(_ orb: MeadowOrb) {
