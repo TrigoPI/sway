@@ -112,6 +112,20 @@ macOS 14+, universal (arm64 + x86_64).
       (one per art pixel the tip leans), so it stays on the grid; a brushed
       plant flares its light and shakes off motes of dust. A plant an icon
       area overlaps fades out.
+    - `Meadow/MeadowTheme.swift` + `MeadowBackdrop.swift` + `MeadowClouds.swift` —
+      a sunny meadow in pixel art. One full-screen shader draws the sky in
+      bands (its colours are uniforms, so a palette can drive them), two cloud
+      layers drawn once into textures twice the screen's width and shifted by
+      whole art pixels on a loop of `u_t`, the still layer and the tree crowns
+      swaying by whole art pixels. The trees do **not** part around the mouse.
+    - `Meadow/MeadowWind.swift` — the wind the theme owns: a `strength`
+      (0 calm … 1 storm) and a direction, gusts travelling across the screen;
+      the grass and the leaves read it.
+    - `Meadow/MeadowGrass.swift`, `MeadowLeaves.swift` — tufts on the lawn,
+      each a `SwayingBlade` bent by swapping frames drawn on the grid (lower
+      on screen in front, faded under an icon), and leaves detaching from the
+      crowns (`MeadowBackdrop.canopy`), tumbling by swapping textures, carried
+      by the wind and fading on the lawn; they drift at the idle frame rate.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
