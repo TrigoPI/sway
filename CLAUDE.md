@@ -138,8 +138,10 @@ macOS 14+, universal (arm64 + x86_64).
     - `Meadow/MeadowWind.swift` — the wind the theme owns: a `strength`
       (0 calm … 1 storm) and a direction, gusts travelling across the screen;
       the grass and the leaves read it.
-    - `Meadow/MeadowGrass.swift`, `MeadowLeaves.swift` — tufts on the lawn,
-      each a `SwayingBlade` bent by swapping frames drawn on the grid (lower
+    - `Meadow/MeadowGrass.swift`, `MeadowLeaves.swift` — tufts on the lawn
+      (which rises to `MeadowBackdrop.Tuning.ground`, high enough that the
+      Dock leaves some of it in view; the horizon, the sun's foot, the bolts'
+      foot and the fireflies' area sit above it), each a `SwayingBlade` bent by swapping frames drawn on the grid (lower
       on screen in front, faded under an icon), and leaves detaching from the
       crowns (`MeadowBackdrop.canopy`), tumbling by swapping textures, carried
       by the wind and fading on the lawn; they drift at the idle frame rate.
@@ -165,6 +167,17 @@ macOS 14+, universal (arm64 + x86_64).
       settles on the lawn and the crowns over minutes, the wind drives the
       crowns, clouds, grass and leaves. Thunderstorms flash and sometimes
       strike a bolt; only a flash asks for the full frame rate.
+    - `Meadow/MeadowEvent.swift`, `MeadowBirds.swift`, `MeadowButterflies.swift`,
+      `MeadowShootingStars.swift`, `MeadowRainbow.swift` — small events that
+      come at random when the light and the weather allow (the theme sets
+      each one's `welcome`): flocks of birds crossing the sky by day in fair
+      weather, butterflies over the lawn on sunny, calm days, shooting stars
+      on clear nights, and a rainbow (drawn by the shader, behind the clouds,
+      opposite the sun) as a shower ends while the sun is low enough. Only a
+      shooting star asks for the full frame rate, for under a second. Their
+      seeds mix in the launch's time, except while `SWAY_TIME` is set, and
+      `SWAY_MEADOW_EVENT=birds|butterflies|shootingStar|rainbow` starts one
+      at launch.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
