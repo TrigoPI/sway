@@ -58,6 +58,24 @@ struct SunClock {
         return syntheticSun(at: date)
     }
 
+    // MARK: - The moon
+
+    enum Moon {
+        /// A new moon: 6 January 2000, 18:14 UTC.
+        static let newMoon = Date(timeIntervalSince1970: 947_182_440)
+        /// The mean synodic month, in days.
+        static let month = 29.530588853
+    }
+
+    /// The moon's phase at `date`: 0 at new moon, 0.5 full, waxing below 0.5,
+    /// waning above. The mean month from a known new moon: within a day of
+    /// the real phase, plenty for a picture.
+    static func moonPhase(at date: Date) -> Double {
+        let days = date.timeIntervalSince(Moon.newMoon) / 86400
+        let phase = (days / Moon.month).truncatingRemainder(dividingBy: 1)
+        return phase < 0 ? phase + 1 : phase
+    }
+
     // MARK: - The stand-in sun
 
     /// The sun as `cos` of an hour angle, offset so it peaks at

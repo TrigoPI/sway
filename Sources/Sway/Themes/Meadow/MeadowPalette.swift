@@ -5,8 +5,8 @@ import simd
 /// blended smoothly from one to the next.
 ///
 /// The sky and the clouds take their colours from it; everything else (the
-/// still layer, the crowns, the grass, the falling leaves) is multiplied by
-/// `tint`, white by day.
+/// still layer, the crowns, the grass, the falling leaves) is greyed by
+/// `desaturation`, then multiplied by `tint`: untouched by day.
 struct MeadowPalette: Equatable {
     var skyTop: SIMD3<Float>
     var skyHorizon: SIMD3<Float>
@@ -19,6 +19,11 @@ struct MeadowPalette: Equatable {
     /// A band of light low in the sky at dawn and dusk: its colour, and in
     /// `w` how strong it is.
     var glow: SIMD4<Float>
+    /// How bright the stars are, 0 (none) to 1.
+    var stars: Float
+    /// How far the scene is greyed before the tint, 0 (not at all) to 1:
+    /// at night colours fade, which a multiply alone cannot do.
+    var desaturation: Float
 
     /// The palette at a given elevation of the sun, in degrees. At sunset
     /// the glow is a little warmer and pinker than at sunrise.
@@ -50,8 +55,21 @@ struct MeadowPalette: Equatable {
             cloudLight: simd_mix(cloudLight, other.cloudLight, SIMD3(repeating: t)),
             cloudHighlight: simd_mix(cloudHighlight, other.cloudHighlight, SIMD3(repeating: t)),
             tint: simd_mix(tint, other.tint, SIMD3(repeating: t)),
-            glow: simd_mix(glow, other.glow, SIMD4(repeating: t))
+            glow: simd_mix(glow, other.glow, SIMD4(repeating: t)),
+            stars: stars + (other.stars - stars) * t,
+            desaturation: desaturation + (other.desaturation - desaturation) * t
         )
+    }
+
+    /// What the sprites (the grass, the falling leaves) are multiplied by:
+    /// a multiply cannot grey them, so this is the one that turns the lawn's
+    /// green into what `desaturation` and `tint` make of it; near enough for
+    /// the other greens. Never above 1.
+    var spriteTint: SIMD3<Float> {
+        let green = SIMD3<Float>(0x63, 0xBC, 0x3E) / 255
+        let luma = simd_dot(green, SIMD3(0.30, 0.59, 0.11))
+        let shaded = simd_mix(green, SIMD3(repeating: luma), SIMD3(repeating: desaturation)) * tint
+        return simd_min(shaded / green, SIMD3(repeating: 1))
     }
 
     /// The largest change in any channel between two palettes, 0…1.
@@ -61,7 +79,8 @@ struct MeadowPalette: Equatable {
                                         cloudHighlight - other.cloudHighlight, tint - other.tint,
                                         SIMD3(glow.x, glow.y, glow.z) * glow.w
                                             - SIMD3(other.glow.x, other.glow.y, other.glow.z) * other.glow.w]
-        return channels.map { abs($0).max() }.max() ?? 0
+        let levels = [abs(stars - other.stars), abs(desaturation - other.desaturation)]
+        return (channels.map { abs($0).max() } + levels).max() ?? 0
     }
 
     // MARK: - The moments of the day
@@ -74,6 +93,7 @@ struct MeadowPalette: Equatable {
         let cloudShade: UInt32, cloudLight: UInt32, cloudHighlight: UInt32
         let tint: SIMD3<Float>
         let glow: UInt32, glowStrength: Float
+        let stars: Float, desaturation: Float
         /// At dusk, in place of `tint` and `glow`.
         var duskTint: SIMD3<Float>?
         var duskGlow: UInt32?
@@ -85,7 +105,8 @@ struct MeadowPalette: Equatable {
                 cloudShade: Self.rgb(cloudShade), cloudLight: Self.rgb(cloudLight),
                 cloudHighlight: Self.rgb(cloudHighlight),
                 tint: rising ? tint : duskTint ?? tint,
-                glow: SIMD4(glowColor, glowStrength)
+                glow: SIMD4(glowColor, glowStrength),
+                stars: stars, desaturation: desaturation
             )
         }
 
@@ -97,21 +118,24 @@ struct MeadowPalette: Equatable {
             // Night.
             Key(elevation: -12,
                 skyTop: 0x0A1230, skyHorizon: 0x1B2850,
-                cloudShade: 0x141C38, cloudLight: 0x202C4C, cloudHighlight: 0x2C3A5E,
+                cloudShade: 0x0C1229, cloudLight: 0x131A36, cloudHighlight: 0x26325A,
                 tint: SIMD3(0.22, 0.27, 0.50),
-                glow: 0x2A3A6A, glowStrength: 0),
+                glow: 0x2A3A6A, glowStrength: 0,
+                stars: 1, desaturation: 0.55),
             // The blue hour.
             Key(elevation: -6,
                 skyTop: 0x1A2A62, skyHorizon: 0x4A5490,
-                cloudShade: 0x2A3262, cloudLight: 0x434C7C, cloudHighlight: 0x5C628E,
+                cloudShade: 0x262E5A, cloudLight: 0x3A4272, cloudHighlight: 0x545A88,
                 tint: SIMD3(0.36, 0.38, 0.60),
-                glow: 0xB06A8A, glowStrength: 0.35),
+                glow: 0xB06A8A, glowStrength: 0.35,
+                stars: 0.4, desaturation: 0.4),
             // The sun just under the horizon: the sky lights up low down.
             Key(elevation: -2,
                 skyTop: 0x34508E, skyHorizon: 0xC88CA0,
                 cloudShade: 0x6C5E8A, cloudLight: 0xD49A9C, cloudHighlight: 0xF6C29A,
                 tint: SIMD3(0.62, 0.52, 0.62),
                 glow: 0xF0A070, glowStrength: 0.75,
+                stars: 0, desaturation: 0.15,
                 duskTint: SIMD3(0.70, 0.50, 0.56), duskGlow: 0xF2885E),
             // The golden hour.
             Key(elevation: 4,
@@ -119,13 +143,15 @@ struct MeadowPalette: Equatable {
                 cloudShade: 0xB4A0B4, cloudLight: 0xF6D2B0, cloudHighlight: 0xFFE2A6,
                 tint: SIMD3(1.0, 0.84, 0.70),
                 glow: 0xFFB070, glowStrength: 0.55,
+                stars: 0, desaturation: 0,
                 duskTint: SIMD3(1.0, 0.78, 0.62), duskGlow: 0xFF9A5E),
             // Day.
             Key(elevation: 12,
                 skyTop: 0x3B8FD4, skyHorizon: 0x8BCFEB,
                 cloudShade: 0xA9D4EE, cloudLight: 0xEEF2EA, cloudHighlight: 0xFFF4D4,
                 tint: SIMD3(1, 1, 1),
-                glow: 0xFFC080, glowStrength: 0),
+                glow: 0xFFC080, glowStrength: 0,
+                stars: 0, desaturation: 0),
         ]
     }
 }
