@@ -59,6 +59,17 @@ macOS 14+, universal (arm64 + x86_64).
       sets what differs per theme (area, density, moths, blend mode);
       `setIntensity` thins and dims them, and hides them at 0. Used by Forest
       and Meadow.
+    - `PixelatedLayer.swift` — pixelates its content as a whole: an
+      `SKEffectNode` whose content is shrunk by the art pixel's size, so the
+      effect renders at about one texel per art pixel, and a shader draws each
+      texel as a block. A clear sprite past the screen's edges (`bleed`) keeps
+      the effect's frame still: when that frame changes, SpriteKit makes its
+      render again, which costs several points of CPU. Call `refresh()` each
+      frame. Used by Pond and Ocean.
+    - `SunClock.swift` — where the sun stands at a moment: real with a
+      coordinate, from fixed sunrise/sunset hours without; reads the wall
+      clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
+      Meadow and Ocean.
   - `Themes/<Name>/` — one folder per theme.
     - `Dots/DotsTheme.swift` — the dot field.
     - `Monstera/` (`MonsteraTheme`, `MonsteraLeaf`) — leaves from the edges, each
@@ -82,12 +93,8 @@ macOS 14+, universal (arm64 + x86_64).
     - `Pond/PondTheme.swift` — a pixel-art koi pond in three-quarter view. The
       water plane is squashed vertically (`Perspective`); upright things are
       drawn in screen space, lower on screen in front. Everything sits in one
-      `SKEffectNode` whose content is shrunk by the art pixel's size, so the
-      effect renders at about one texel per art pixel and a shader draws each
-      texel as a block. A clear sprite past the screen's edges keeps the
-      effect's frame still: when that frame changes, SpriteKit makes its
-      render again, which cost several points of CPU. Pond textures are drawn
-      without antialiasing and with `.nearest` filtering.
+      `PixelatedLayer` (in `Shared/`). Pond textures are drawn without
+      antialiasing and with `.nearest` filtering.
     - `Pond/PondFloor.swift`, `Koi.swift`, `LilyPads.swift`, `Reeds.swift` — the
       pond's stems under the water (drawn once into the water's texture), its
       koi (a `FishSchool.Look`), its floating pads and leaves (springs to
@@ -145,9 +152,9 @@ macOS 14+, universal (arm64 + x86_64).
       on screen in front, faded under an icon), and leaves detaching from the
       crowns (`MeadowBackdrop.canopy`), tumbling by swapping textures, carried
       by the wind and fading on the lawn; they drift at the idle frame rate.
-    - `Meadow/SunClock.swift`, `MeadowPalette.swift`, `MeadowOrb.swift`,
+    - `Meadow/MeadowPalette.swift`, `MeadowOrb.swift`,
       `MeadowFireflies.swift` — the day/night cycle on the Mac's clock. The
-      sun's elevation (real with a coordinate, from fixed sunrise/sunset
+      sun's elevation (`SunClock`, in `Shared/`) (real with a coordinate, from fixed sunrise/sunset
       hours without) picks a palette (sky, clouds, a desaturation and tint
       for the scene, a tint for the sprites, stars, fireflies), applied about
       every 30 s of wall time, never per frame. The shader draws the sun or
@@ -178,6 +185,107 @@ macOS 14+, universal (arm64 + x86_64).
       seeds mix in the launch's time, except while `SWAY_TIME` is set, and
       `SWAY_MEADOW_EVENT=birds|butterflies|shootingStar|rainbow` starts one
       at launch.
+    - `Ocean/OceanTheme.swift` — the open sea in pixel art, seen from the
+      side and from well under the surface, which never shows. The water is
+      in one `PixelatedLayer` like the Pond: one shader draws it in flat bands
+      darkening with depth (dithered on the art pixel grid), light
+      shimmering in the top band, rays of light slanting down from the
+      surface and caustics (a net of light, `OceanTheme.causticSource`,
+      shared with the kelp's shader) wavering through the upper water, on
+      loops of `u_t`. The fish are **not** in
+      that layer (there they could only step by whole art pixels, which
+      reads as a staircase): they are drawn at the screen's resolution, their
+      art scaled up with `.nearest`, and glide by device pixels.
+    - `Ocean/OceanPalette.swift` — the Ocean's day/night cycle on the Mac's
+      clock, like the Meadow's: the sun's elevation (`SunClock`) picks the
+      water's three colours, the rays' colour and strength (golden at dawn
+      and dusk, faint moonlight at night) and a tint the fish and predators
+      are multiplied by (their colours are baked into their textures), and
+      a `night` factor (0 by day … 1 at night) for the night's life;
+      applied about every 30 s of wall time, never per frame, and the rays
+      slant with the time of day. The place is `SWAY_LOCATION` or the city
+      typed for the Meadow's weather, else fixed hours: the Ocean never asks
+      Location Services and fetches nothing (`WeatherController.configure`).
+    - `Ocean/OceanKelp.swift` — kelp and sea grass growing from the bottom
+      on three layers of depth (a far forest faded behind every fish, a
+      middle one among the schools, a few short clumps in front), three
+      kinds (giant kelp, bull kelp, sea grass) varied in height, curve and
+      colour. Each layer is drawn once into one texture; its shader sways
+      rows by whole art pixels on loops of `u_t`. The mouse bends them
+      like a hand through water, never as a lens: a row of springs along
+      the screen per layer is dragged its way and pushed aside, then swings
+      back and settles; the shader bends each plant from its foot by the
+      spring under it. The water's caustics play over the plants. The CPU
+      integrates those springs only while one
+      moves (the theme keeps the full rate until they rest). Not faded
+      under icons.
+    - `Ocean/OceanBubbles.swift` — bubbles rising from the bottom on the
+      kelp's three layers: trains puffed now and then from a few vents on
+      the floor, and lone ones from anywhere. Bigger rises faster, each
+      wobbles and swells a size near the top, and a moving mouse carries
+      them along. Drawn like the fish (rings drawn once per size and layer,
+      scaled up with `.nearest`, on device pixels, a sprite written only
+      when its device pixel or size changes), from a pool of 90 sprites (about 60 in the water at once);
+      they never ask for the full frame rate.
+    - `Ocean/OceanFish.swift` — the Ocean's kinds of fish, one school per kind,
+      each on its own layer of depth (back to front: anchovies, sardines,
+      anthias, chromis, fusiliers): farther is smaller, slower and faded
+      towards the water. Each kind is drawn from rows of characters, once per
+      livery (palette) and per tilt; a climbing or diving fish shows a frame
+      sheared column by column, never a rotated sprite, so its pixels stay
+      square. All frames share one atlas.
+    - Lanternfish (`OceanFish.lantern`, kept out of `kinds`) — the night's
+      school, between the anchovies and the sardines: by day their band is
+      lifted below the screen (`BoidSchool.lift`), so at dusk they rise into
+      view at their own pace and sink at dawn; once all are below, they are
+      neither stepped nor drawn. Their photophores (`OceanFish.glow`) are a
+      child sprite per fish, additive and untinted, as bright as `night`.
+      Predators never target them. They cost about a point of a core at
+      night and nothing by day.
+    - `Ocean/OceanJellies.swift` — four glowing jellyfish at night on three
+      depths (two sizes, three colours), farther ones dimmer and slower.
+      Each pulses by swapping four frames (the bell squeezes, the
+      tentacles draw in): a contraction thrusts it up, then it sinks a
+      little and drifts sideways; leaving the top, it comes back from
+      below elsewhere. A pale halo rings each one. Additive and untinted,
+      as bright as `night`; hidden and not moved by day; a moving mouse
+      pushes them gently; they never ask for the full frame rate.
+    - `Ocean/OceanPlankton.swift` — bioluminescent plankton at night: a
+      moving mouse (in front of everything) and a passing predator (at its
+      depth, from its back half, `OceanPredators.wake`) leave a trail of
+      blue sparks, a dot or a brighter cross, that flare, drift with what
+      stirred them and fade over a second or two. From a pool of 120
+      sprites, each in the scene only while lit, additive and untinted, as bright as `night`; none by day.
+      They never ask for the full frame rate: what stirs them keeps it.
+    - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
+      alignment, cohesion), seen from the side: mostly level, wrapping
+      around out of sight horizontally, kept in a band of depth. Neighbours
+      come from a uniform grid rebuilt each step by counting sort into flat
+      arrays (no allocation), and a fish heeds only its 7 closest; state is
+      struct-of-arrays of `SIMD2<Float>`. The theme steps it at a fixed
+      20 Hz whatever the frame rate and draws each fish between its last
+      two steps, on a device pixel, writing a sprite only when its device
+      pixel, facing or tilt frame changes. A school may start as several
+      loose groups. Icon areas push fish out and lean them over or under,
+      whichever side is nearer, so a school flows around instead of turning
+      back. Threats (the moving mouse) frighten, and fright spreads from
+      fish to fish; the mouse reaches farther the faster it goes
+      (`MouseStir`), and less far on farther layers (`threatReach`); so do
+      predators. `SWAY_OCEAN_BOIDS=n` sets the number of fish in
+      all, shared between the kinds, to measure: a step costs about 0.3 ms
+      at 300 fish and 1 ms at 1000; at the default 380 the theme idles at
+      about 6% of a core (measured only over windows with no input: a
+      moving mouse keeps the full frame rate).
+    - `Ocean/OceanPredators.swift` — now and then (every 35–90 s) one larger
+      fish (a shark, a barracuda or a trevally, each between two layers of
+      depth) crosses the screen fast, homing on a fish of the nearest school
+      and lunging through it; it is a moving threat to every school, reaching
+      less far the more layers lie between. Drawn like the fish (same atlas,
+      sheared frames, device pixels), stepped with them. While one is in the
+      water the theme keeps the full frame rate (about 12–14% of a core);
+      that is most of what the predators cost, about a point on average.
+      `SWAY_OCEAN_PREDATOR=shark|barracuda|trevally|any` sends one within
+      seconds and the next every few seconds, to check them.
 
 To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
 in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
