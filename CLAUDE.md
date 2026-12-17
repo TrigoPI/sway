@@ -36,9 +36,13 @@ reuses the engine (`SwayCam`).
   is marked `package`, never `public`; the rest stays internal.
   - `Engine/` — what every theme runs in.
     - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
-      loop, mouse, icon areas, adaptive frame rate.
+      loop, pointer (the app says what it follows: the mouse, or SwayCam's
+      person), icon areas, person areas, adaptive frame rate.
     - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
-      in `UserDefaults`) and the shared `repulsion` helper.
+      in `UserDefaults`) and the shared `repulsion` helper. Person areas
+      (`setPersonAreas`, SwayCam only, may change every frame) feed only
+      what moves; anything laid out around icons ignores them. A new
+      theme should hand them to whatever flows around the icons.
   - `Shared/` — pieces more than one theme uses.
     - `Fish.swift` — fish (slow wandering, fleeing only a moving mouse, so
       they never keep the full frame rate on their own). `FishSchool` takes
@@ -305,7 +309,10 @@ can drop.
   drives one step: Vision's person segmentation on the capture queue
   (`CameraPipeline`, frames dropped while the last is still drawn; what
   changed in the mask is the person's motion, handed to the theme as the
-  pointer), the theme rendered off screen by `SKRenderer` into a Metal
+  pointer, and the cells of a 16×9 grid the person mostly covers are their
+  silhouette, handed to the theme as person areas: `Theme.setPersonAreas`,
+  which what moves keeps out of like the icon areas, and around which
+  nothing is laid out; View › Show Person Areas outlines them), the theme rendered off screen by `SKRenderer` into a Metal
   texture at 1280×720 points, 2× (`ThemeRenderer`), the person laid over it
   by Core Image into a pixel buffer the camera's size (`Compositor`), shown
   as a layer's contents. A virtual camera would send that buffer on

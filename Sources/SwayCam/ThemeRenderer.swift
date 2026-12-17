@@ -23,6 +23,16 @@ final class ThemeRenderer {
     /// Where the person moves, in scene coordinates; the scene reads it each frame.
     var pointer: CGPoint?
 
+    /// What the person covers, in scene coordinates.
+    var personAreas: [CGRect] = [] {
+        didSet { scene.personAreas = personAreas }
+    }
+
+    /// Outlines the person areas, to check them by eye.
+    var showsPersonAreas = false {
+        didSet { scene.showsObstacles = showsPersonAreas }
+    }
+
     init(theme: Theme) {
         guard let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue() else {
@@ -59,6 +69,8 @@ final class ThemeRenderer {
 
     private func setUp(_ scene: WallpaperScene) {
         scene.pointer = { [weak self] in self?.pointer }
+        scene.personAreas = personAreas
+        scene.showsObstacles = showsPersonAreas
         renderer.scene = scene
         let color = scene.backgroundColor.usingColorSpace(.sRGB) ?? .black
         pass.colorAttachments[0].clearColor = MTLClearColor(

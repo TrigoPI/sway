@@ -68,14 +68,17 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
 
     private func draw(_ frame: CameraPipeline.Frame) {
         let now = CACurrentMediaTime()
-        followMotion(frame.motion, frameSize: CGSize(
+        let mapping = SceneMapping(frameSize: CGSize(
             width: CVPixelBufferGetWidth(frame.camera), height: CVPixelBufferGetHeight(frame.camera)
-        ), at: now)
+        ))
+        followMotion(frame.motion.map(mapping.point), at: now)
+        renderer.personAreas = frame.silhouette.map(mapping.rect)
 
         let renderStart = CACurrentMediaTime()
         let background = renderer.render(at: now)
         let composeStart = CACurrentMediaTime()
-        guard let output = compositor.compose(camera: frame.camera, mask: frame.mask, background: background) else { return }
+        guard let output = compositor.compose(camera: frame.camera, mask: frame.mask, background: background,
+                                              personOpacity: renderer.showsPersonAreas ? 0.4 : 1) else { return }
         let end = CACurrentMediaTime()
 
         CATransaction.begin()
@@ -91,18 +94,8 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Hands the theme the person's motion as its pointer, in scene points.
-    private func followMotion(_ motion: CGPoint?, frameSize: CGSize, at time: TimeInterval) {
-        if let motion {
-            // Mirrored like the picture, and from the bottom-left.
-            let crop = Compositor.crop(
-                of: CGSize(width: ThemeRenderer.sceneSize.width * CGFloat(ThemeRenderer.scale),
-                           height: ThemeRenderer.sceneSize.height * CGFloat(ThemeRenderer.scale)),
-                toFill: frameSize
-            )
-            let target = CGPoint(
-                x: (crop.minX + (1 - motion.x) * crop.width) / CGFloat(ThemeRenderer.scale),
-                y: (crop.minY + (1 - motion.y) * crop.height) / CGFloat(ThemeRenderer.scale)
-            )
+    private func followMotion(_ target: CGPoint?, at time: TimeInterval) {
+        if let target {
             if let current = pointer {
                 pointer = CGPoint(x: current.x + (target.x - current.x) * Tuning.smoothing,
                                   y: current.y + (target.y - current.y) * Tuning.smoothing)
@@ -168,6 +161,12 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
         }
         main.addItem(submenu: cameraMenu, title: "Camera")
 
+        let viewMenu = NSMenu(title: "View")
+        let areas = NSMenuItem(title: "Show Person Areas", action: #selector(togglePersonAreas(_:)), keyEquivalent: "d")
+        areas.target = self
+        viewMenu.addItem(areas)
+        main.addItem(submenu: viewMenu, title: "View")
+
         NSApp.mainMenu = main
     }
 
@@ -179,6 +178,12 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
         renderer.setTheme(kind.makeTheme())
     }
 
+    /// Outlines the person areas and lets the theme show through the person.
+    @objc private func togglePersonAreas(_ sender: NSMenuItem) {
+        renderer.showsPersonAreas.toggle()
+        sender.state = renderer.showsPersonAreas ? .on : .off
+    }
+
     @objc private func pickCamera(_ sender: NSMenuItem) {
         let id = sender.representedObject as? String
         start(CameraPipeline.devices.first { $0.uniqueID == id })
@@ -188,6 +193,33 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
     private static var savedTheme: ThemeKind {
         get { UserDefaults.standard.string(forKey: "camTheme").flatMap(ThemeKind.init) ?? .ocean }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "camTheme") }
+    }
+}
+
+/// From the camera's image, 0…1 from its top-left and unmirrored, to the
+/// scene's points: mirrored like the picture, from the bottom-left, through
+/// the part of the scene that fills the frame.
+private struct SceneMapping {
+    let crop: CGRect
+
+    init(frameSize: CGSize) {
+        let scale = CGFloat(ThemeRenderer.scale)
+        crop = Compositor.crop(
+            of: CGSize(width: ThemeRenderer.sceneSize.width * scale, height: ThemeRenderer.sceneSize.height * scale),
+            toFill: frameSize
+        )
+    }
+
+    func point(_ p: CGPoint) -> CGPoint {
+        let scale = CGFloat(ThemeRenderer.scale)
+        return CGPoint(x: (crop.minX + (1 - p.x) * crop.width) / scale,
+                       y: (crop.minY + (1 - p.y) * crop.height) / scale)
+    }
+
+    func rect(_ r: CGRect) -> CGRect {
+        let a = point(CGPoint(x: r.minX, y: r.minY))
+        let b = point(CGPoint(x: r.maxX, y: r.maxY))
+        return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
     }
 }
 

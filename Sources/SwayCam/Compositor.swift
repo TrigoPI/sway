@@ -26,16 +26,25 @@ final class Compositor {
         )
     }
 
-    func compose(camera: CVPixelBuffer, mask: CVPixelBuffer, background: CIImage) -> CVPixelBuffer? {
+    /// - Parameter personOpacity: below 1, the theme shows through the person.
+    func compose(camera: CVPixelBuffer, mask: CVPixelBuffer, background: CIImage,
+                 personOpacity: CGFloat = 1) -> CVPixelBuffer? {
         let person = CIImage(cvPixelBuffer: camera).oriented(.upMirrored)
         let frame = person.extent
         guard frame.width > 0, frame.height > 0, let output = makeBuffer(size: frame.size) else { return nil }
 
         let maskImage = CIImage(cvPixelBuffer: mask).oriented(.upMirrored)
-        let fittedMask = maskImage.transformed(by: CGAffineTransform(
+        var fittedMask = maskImage.transformed(by: CGAffineTransform(
             scaleX: frame.width / maskImage.extent.width,
             y: frame.height / maskImage.extent.height
         ))
+        if personOpacity < 1 {
+            fittedMask = fittedMask.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: personOpacity, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: personOpacity, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: personOpacity, w: 0),
+            ])
+        }
 
         let crop = Self.crop(of: background.extent.size, toFill: frame.size)
         let scale = frame.width / crop.width

@@ -16,6 +16,9 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         /// Where the person moved since the last frame, 0…1 from the top-left
         /// of the camera's (unmirrored) image; nil while they keep still.
         let motion: CGPoint?
+        /// The cells of a grid over the image the person mostly covers,
+        /// 0…1 from the top-left of the camera's (unmirrored) image.
+        let silhouette: [CGRect]
         let segmentationTime: TimeInterval
     }
 
@@ -43,7 +46,14 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             default: .balanced
             }
         }()
-        /// Mask pixels read, one in `step` each way, to find the motion.
+        /// The grid the silhouette is cut into: square cells on a 16:9
+        /// camera, about the size of a desktop icon in the scene.
+        static let gridColumns = 16
+        static let gridRows = 9
+        /// Share of a cell the person must cover for it to count.
+        static let cellCoverage = 0.4
+        /// Mask pixels read, one in `step` each way, to find the motion and
+        /// the silhouette.
         static let step = 4
         /// Share of the read pixels that must change to count as moving, so
         /// the mask's flicker at the edges is not taken for motion.
@@ -92,10 +102,12 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             busy.withLock { $0 = false }
             return
         }
+        let (motion, silhouette) = read(mask)
         let frame = Frame(
             camera: camera,
             mask: mask,
-            motion: motion(in: mask),
+            motion: motion,
+            silhouette: silhouette,
             segmentationTime: CACurrentMediaTime() - start
         )
         DispatchQueue.main.async { [weak self] in
@@ -104,12 +116,13 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         }
     }
 
-    /// The centre of what changed in the mask since the last frame: a hand
-    /// waving moves it, the whole body standing still does not.
-    private func motion(in mask: CVPixelBuffer) -> CGPoint? {
+    /// Reads the mask once for two things: the centre of what changed since
+    /// the last frame (a hand waving moves it, the whole body standing still
+    /// does not), and the grid cells the person covers.
+    private func read(_ mask: CVPixelBuffer) -> (motion: CGPoint?, silhouette: [CGRect]) {
         CVPixelBufferLockBaseAddress(mask, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
+        guard let base = CVPixelBufferGetBaseAddress(mask) else { return (nil, []) }
         let width = CVPixelBufferGetWidth(mask)
         let height = CVPixelBufferGetHeight(mask)
         let rowBytes = CVPixelBufferGetBytesPerRow(mask)
@@ -120,11 +133,17 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         let first = previousMask.count != columns * rows
         if first { previousMask = Array(repeating: 0, count: columns * rows) }
 
+        var covered = [Int](repeating: 0, count: Tuning.gridColumns * Tuning.gridRows)
+        var sampled = covered
         var sumX = 0, sumY = 0, changed = 0
         for row in 0..<rows {
             let line = pixels + row * Tuning.step * rowBytes
+            let cellRow = row * Tuning.gridRows / rows
             for column in 0..<columns {
                 let value: UInt8 = line[column * Tuning.step] > 127 ? 1 : 0
+                let cell = cellRow * Tuning.gridColumns + column * Tuning.gridColumns / columns
+                sampled[cell] += 1
+                covered[cell] += Int(value)
                 let index = row * columns + column
                 if value != previousMask[index] {
                     sumX += column
@@ -134,10 +153,24 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                 }
             }
         }
-        guard !first, Double(changed) >= Tuning.minimumMotion * Double(columns * rows) else { return nil }
-        return CGPoint(
+        var silhouette: [CGRect] = []
+        let cellSize = CGSize(width: 1 / CGFloat(Tuning.gridColumns), height: 1 / CGFloat(Tuning.gridRows))
+        for cell in covered.indices where sampled[cell] > 0
+            && Double(covered[cell]) >= Tuning.cellCoverage * Double(sampled[cell]) {
+            silhouette.append(CGRect(
+                x: CGFloat(cell % Tuning.gridColumns) * cellSize.width,
+                y: CGFloat(cell / Tuning.gridColumns) * cellSize.height,
+                width: cellSize.width, height: cellSize.height
+            ))
+        }
+
+        guard !first, Double(changed) >= Tuning.minimumMotion * Double(columns * rows) else {
+            return (nil, silhouette)
+        }
+        let motion = CGPoint(
             x: (CGFloat(sumX) / CGFloat(changed) + 0.5) / CGFloat(columns),
             y: (CGFloat(sumY) / CGFloat(changed) + 0.5) / CGFloat(rows)
         )
+        return (motion, silhouette)
     }
 }
