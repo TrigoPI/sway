@@ -4,6 +4,12 @@ import PackageDescription
 let package = Package(
     name: "Sway",
     platforms: [.macOS(.v14)],
+    products: [
+        // For SwayCam.xcodeproj, which builds the virtual camera from it.
+        .library(name: "SwayEngine", targets: ["SwayEngine"]),
+        .executable(name: "Sway", targets: ["Sway"]),
+        .executable(name: "SwayCam", targets: ["SwayCam"]),
+    ],
     targets: [
         .target(
             name: "SwayEngine",
