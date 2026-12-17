@@ -2,15 +2,16 @@ import AppKit
 import SpriteKit
 
 /// The animated wallpaper for one screen. It runs the frame loop, tracks the
-/// mouse and the icon areas, and adapts the frame rate; what is drawn comes
+/// pointer and the icon areas, and adapts the frame rate; what is drawn comes
 /// from its `Theme`.
 ///
-/// Scene coordinates match the window: origin at the bottom-left of the
-/// screen, in points.
+/// Scene coordinates: origin at the bottom-left, in points.
 final class WallpaperScene: SKScene {
-    /// The screen's frame in global Cocoa coordinates.
-    let screenFrame: CGRect
     let theme: Theme
+
+    /// Where the pointer is in scene coordinates, or nil when there is none
+    /// (on another screen). Read each frame; the app decides what it follows.
+    var pointer: () -> CGPoint? = { nil }
 
     /// Areas the theme keeps away from, in scene coordinates.
     var obstacles: [CGRect] = [] {
@@ -40,8 +41,7 @@ final class WallpaperScene: SKScene {
     private var obstaclesChanged = false
     private var lastActivity: TimeInterval = 0
 
-    init(size: CGSize, screenFrame: CGRect, theme: Theme) {
-        self.screenFrame = screenFrame
+    init(size: CGSize, theme: Theme) {
         self.theme = theme
         super.init(size: size)
         scaleMode = .resizeFill
@@ -61,7 +61,7 @@ final class WallpaperScene: SKScene {
         lastUpdate = currentTime
         guard dt > 0 else { return }
 
-        let mouse = mouseLocationInScene()
+        let mouse = pointer()
         var isActive = mouse != lastMouse || obstaclesChanged
         lastMouse = mouse
         obstaclesChanged = false
@@ -94,12 +94,5 @@ final class WallpaperScene: SKScene {
             outline.fillColor = .clear
             obstacleOverlay.addChild(outline)
         }
-    }
-
-    /// The pointer position in this scene, or nil when it is on another screen.
-    private func mouseLocationInScene() -> CGPoint? {
-        let global = NSEvent.mouseLocation
-        guard screenFrame.contains(global) else { return nil }
-        return CGPoint(x: global.x - screenFrame.minX, y: global.y - screenFrame.minY)
     }
 }
