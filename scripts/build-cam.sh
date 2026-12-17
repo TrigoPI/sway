@@ -1,19 +1,26 @@
 #!/bin/sh
-# Builds the SwayCam prototype for this Mac's architecture and wraps it in
-# an ad-hoc signed build/SwayCam.app. Not released: Sway is built and
-# shipped by build-app.sh alone.
+# Builds SwayCam, the virtual camera, with its camera extension inside,
+# signed with your Apple Development identity (SwayCam.xcodeproj, automatic
+# signing), and installs it in /Applications: macOS only installs a camera
+# extension from there. Not released: Sway is built and shipped by
+# build-app.sh alone.
+#
+# Needs Xcode signed in to the team in the project (DEVELOPMENT_TEAM); the
+# -allowProvisioning flags let it register this Mac and the identifiers and
+# make the profiles. Each build gets a new CFBundleVersion, so SwayCam replaces the
+# extension it installed before.
 set -eu
 cd "$(dirname "$0")/.."
 
-swift build -c release --product SwayCam
-BIN="$(swift build -c release --show-bin-path)/SwayCam"
+DERIVED=build/SwayCam-derived
+xcodebuild -project SwayCam.xcodeproj -scheme "SwayCam App" -configuration Release \
+    -derivedDataPath "$DERIVED" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    CURRENT_PROJECT_VERSION="$(date +%s)" \
+    build
 
-APP=build/SwayCam.app
+APP=/Applications/SwayCam.app
+osascript -e 'tell application id "io.github.trigopi.sway.cam" to quit' 2>/dev/null || true
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/SwayCam"
-cp Resources/SwayCam/Info.plist "$APP/Contents/Info.plist"
-cp Resources/Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --sign - "$APP"
+ditto "$DERIVED/Build/Products/Release/SwayCam.app" "$APP"
 
-echo "Built $APP"
+echo "Installed $APP"
