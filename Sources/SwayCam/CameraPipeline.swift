@@ -60,12 +60,14 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         static let minimumMotion = 0.004
     }
 
+    /// The cameras to film with: all but the Sway Camera, which shows
+    /// what SwayCam films.
     static var devices: [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
             mediaType: .video,
             position: .unspecified
-        ).devices
+        ).devices.filter { $0.uniqueID != VirtualCamera.deviceID }
     }
 
     func start(device: AVCaptureDevice) throws {
@@ -83,6 +85,14 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         session.commitConfiguration()
         queue.async { [session] in
             if !session.isRunning { session.startRunning() }
+        }
+    }
+
+    /// Turns the camera off; `start` turns it on again.
+    func stop() {
+        queue.async { [session, weak self] in
+            if session.isRunning { session.stopRunning() }
+            self?.previousMask = []
         }
     }
 

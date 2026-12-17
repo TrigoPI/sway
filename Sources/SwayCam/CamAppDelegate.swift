@@ -11,6 +11,8 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
     private var themeKind = CamAppDelegate.savedTheme
     private lazy var renderer = ThemeRenderer(theme: themeKind.makeTheme())
     private lazy var compositor = Compositor(commandQueue: renderer.commandQueue)
+    private let camera = VirtualCamera()
+    private let installer = ExtensionInstaller()
     private var themeItems: [NSMenuItem] = []
     private var cameraItems: [NSMenuItem] = []
 
@@ -29,6 +31,10 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpMenu()
         setUpWindow()
+        installer.onChange = { [weak self] state in
+            if case .failed(let message) = state { self?.fail(message) }
+        }
+        installer.install()
         pipeline.onFrame = { [weak self] frame, done in
             self?.draw(frame)
             done()
@@ -81,6 +87,9 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
                                               personOpacity: renderer.showsPersonAreas ? 0.4 : 1) else { return }
         let end = CACurrentMediaTime()
 
+        camera.startSink()
+        camera.send(output)
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         display.contents = CVPixelBufferGetIOSurface(output)?.takeUnretainedValue()
@@ -123,6 +132,8 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor.black.cgColor
         display.contentsGravity = .resizeAspect
+        // The camera's frame is not mirrored; a preview of oneself is.
+        display.setAffineTransform(CGAffineTransform(scaleX: -1, y: 1))
         display.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         display.frame = view.bounds
         view.layer?.addSublayer(display)
@@ -196,24 +207,30 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// From the camera's image, 0…1 from its top-left and unmirrored, to the
-/// scene's points: mirrored like the picture, from the bottom-left, through
-/// the part of the scene that fills the frame.
+/// From the camera's image, 0…1 from its top-left, to the scene's points,
+/// from the bottom-left: through the part of the camera's image that fills
+/// the Sway Camera's frame, then the part of the scene that does.
 private struct SceneMapping {
-    let crop: CGRect
+    let cameraCrop: CGRect
+    let cameraSize: CGSize
+    let sceneCrop: CGRect
 
     init(frameSize: CGSize) {
+        cameraSize = frameSize
+        cameraCrop = Compositor.crop(of: frameSize, toFill: Compositor.outputSize)
         let scale = CGFloat(ThemeRenderer.scale)
-        crop = Compositor.crop(
+        sceneCrop = Compositor.crop(
             of: CGSize(width: ThemeRenderer.sceneSize.width * scale, height: ThemeRenderer.sceneSize.height * scale),
-            toFill: frameSize
+            toFill: Compositor.outputSize
         )
     }
 
     func point(_ p: CGPoint) -> CGPoint {
         let scale = CGFloat(ThemeRenderer.scale)
-        return CGPoint(x: (crop.minX + (1 - p.x) * crop.width) / scale,
-                       y: (crop.minY + (1 - p.y) * crop.height) / scale)
+        let u = (p.x * cameraSize.width - cameraCrop.minX) / cameraCrop.width
+        let v = (p.y * cameraSize.height - cameraCrop.minY) / cameraCrop.height
+        return CGPoint(x: (sceneCrop.minX + u * sceneCrop.width) / scale,
+                       y: (sceneCrop.minY + (1 - v) * sceneCrop.height) / scale)
     }
 
     func rect(_ r: CGRect) -> CGRect {
