@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import os
 import ServiceManagement
 import SwayEngine
 
@@ -33,6 +34,9 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
     private var pointer: CGPoint?
     private var lastMotion: TimeInterval = 0
     private var stats = Stats()
+
+    /// Each second's stats while filming: `log stream --predicate 'subsystem == "io.github.trigopi.sway.cam"'`.
+    private static let log = Logger(subsystem: "io.github.trigopi.sway.cam", category: "stats")
 
     private enum Tuning {
         /// How much of the gap to the new motion the pointer closes each frame.
@@ -130,6 +134,7 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
                   composite: end - composeStart)
         if let line = stats.report(at: end) {
             statsLine = line
+            Self.log.info("\(self.camera.inUse ? "call" : "preview", privacy: .public): \(line, privacy: .public)")
             updateStatus()
         }
     }
