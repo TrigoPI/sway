@@ -90,11 +90,13 @@ final class VirtualCamera {
         sinkStream = nil
         guard let found else { return setInUse(false) }
 
-        // The sink is the stream data goes into: direction 1.
+        // The sink is the stream data goes into: direction 0 ("output"
+        // seen from the app). The source, which apps read, is 1; reading it
+        // here would count SwayCam as an app using the camera.
         let streams = Self.objects(found, Self.address(CMIOObjectPropertySelector(kCMIODevicePropertyStreams)))
         sinkStream = streams.first {
-            Self.uint32($0, Self.address(CMIOObjectPropertySelector(kCMIOStreamPropertyDirection))) == 1
-        } ?? streams.dropFirst().first
+            Self.uint32($0, Self.address(CMIOObjectPropertySelector(kCMIOStreamPropertyDirection))) == 0
+        }
 
         var inUse = Self.inUseAddress
         CMIOObjectAddPropertyListenerBlock(found, &inUse, .main) { [weak self] _, _ in
