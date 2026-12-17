@@ -210,6 +210,19 @@ package final class OceanTheme: Theme {
         pixelated.refresh()
     }
 
+    /// The fish keep out of the person as they do of the icons.
+    private var personObstacles: [BoidSchool.Obstacle] = []
+
+    package func setPersonAreas(_ areas: [CGRect]) {
+        personObstacles = areas.map(Self.boidObstacle)
+    }
+
+    private static func boidObstacle(_ rect: CGRect) -> BoidSchool.Obstacle {
+        let field = ObstacleField(rect: rect, margin: Tuning.iconMargin)
+        return BoidSchool.Obstacle(center: SIMD2(Float(field.center.x), Float(field.center.y)),
+                                   radius: Float(field.radius))
+    }
+
     package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The water's frequencies are multiples of 2π/120, so wrapping keeps
         // the shader's float precise for days.
@@ -217,11 +230,7 @@ package final class OceanTheme: Theme {
         followTheSun(time: time)
         if obstacles != obstacleRects {
             obstacleRects = obstacles
-            self.obstacles = obstacles.map {
-                let field = ObstacleField(rect: $0, margin: Tuning.iconMargin)
-                return BoidSchool.Obstacle(center: SIMD2(Float(field.center.x), Float(field.center.y)),
-                                           radius: Float(field.radius))
-            }
+            self.obstacles = obstacles.map(Self.boidObstacle)
         }
         if mouse != nil, lastMouse != nil, mouse != lastMouse { mouseMoved = true }
         lastMouse = mouse
@@ -230,6 +239,7 @@ package final class OceanTheme: Theme {
         let mouseRadius = Tuning.mouseRadius.lowerBound
             + (Tuning.mouseRadius.upperBound - Tuning.mouseRadius.lowerBound) * Float(stir.strength)
 
+        let allObstacles = personObstacles.isEmpty ? self.obstacles : self.obstacles + personObstacles
         let stepDuration = 1 / Tuning.stepRate
         pending += dt
         var steps = 0
@@ -247,7 +257,7 @@ package final class OceanTheme: Theme {
                 var shoalThreats = threats
                 if let predator = predators?.threat(forLayer: shoal.layer) { shoalThreats.append(predator) }
                 let frightened = shoal.school.step(dt: Float(stepDuration), time: simulatedTime,
-                                                   threats: shoalThreats, obstacles: self.obstacles)
+                                                   threats: shoalThreats, obstacles: allObstacles)
                 isActive = isActive || frightened
             }
             pending -= stepDuration

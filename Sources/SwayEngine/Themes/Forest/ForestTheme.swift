@@ -77,6 +77,10 @@ final class ForestTheme: Theme {
                         pixel: Tuning.pixel, zPosition: Layer.fliers)
     }
 
+    func setPersonAreas(_ areas: [CGRect]) {
+        fireflies.setPersonAreas(areas)
+    }
+
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The sway's and twinkling's frequencies are multiples of 2π/120, so
         // wrapping keeps the shader's float precise for days.

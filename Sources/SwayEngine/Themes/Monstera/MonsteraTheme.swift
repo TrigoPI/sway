@@ -106,10 +106,16 @@ final class MonsteraTheme: Theme {
         }
     }
 
+    private var personAreas: [CGRect] = []
+
+    func setPersonAreas(_ areas: [CGRect]) {
+        personAreas = areas
+    }
+
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         var isActive = false
         let decay = exp(-Tuning.damping * dt)
-        let fields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.obstacleMargin) }
+        let fields = (personAreas.isEmpty ? obstacles : obstacles + personAreas).map { ObstacleField(rect: $0, margin: Tuning.obstacleMargin) }
 
         for index in leaves.indices {
             var leaf = leaves[index]

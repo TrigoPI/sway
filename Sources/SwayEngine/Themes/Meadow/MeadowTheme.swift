@@ -242,6 +242,10 @@ package final class MeadowTheme: Theme {
         }
     }
 
+    package func setPersonAreas(_ areas: [CGRect]) {
+        fireflies.setPersonAreas(areas)
+    }
+
     package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // Wrapping keeps the shader's float precise for days; the drift and
         // the sway both loop over the period.

@@ -90,6 +90,9 @@ final class Fireflies {
     private var area: CGRect = .zero
     private var pixel: CGFloat = 4
     private var fields: [ObstacleField] = []
+    private var personFields: [ObstacleField] = []
+    /// Both, joined when either changes rather than for each flier.
+    private var allFields: [ObstacleField] = []
     private var lastMouse: CGPoint?
     private var intensity: CGFloat = 1
 
@@ -143,6 +146,14 @@ final class Fireflies {
     /// - Parameter obstacles: icon areas in points.
     func layOut(_ obstacles: [CGRect]) {
         fields = obstacles.map { ObstacleField(rect: $0, margin: Tuning.iconMargin) }
+        allFields = fields + personFields
+    }
+
+    /// - Parameter areas: what a person covers, in points; fliers keep out
+    ///   of it as they do of the icons. Can change every frame.
+    func setPersonAreas(_ areas: [CGRect]) {
+        personFields = areas.map { ObstacleField(rect: $0, margin: Tuning.iconMargin) }
+        allFields = fields + personFields
     }
 
     /// Brings the fliers out or sends them away, 0 (none) to 1 (all of them,
@@ -188,7 +199,7 @@ final class Fireflies {
                 desire.dx += away.dx / length * Tuning.fleeSpeed * one.panic
                 desire.dy += away.dy / length * Tuning.fleeSpeed * one.panic
             }
-            for field in fields where field.mayReach(one.position, padding: 20) {
+            for field in allFields where field.mayReach(one.position, padding: 20) {
                 desire += repulsion(from: field.center, at: one.position, radius: field.radius + 20,
                                     strength: speed * 4)
             }
