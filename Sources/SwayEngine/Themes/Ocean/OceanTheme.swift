@@ -17,8 +17,8 @@ import simd
 /// whatever the frame rate, and drawn between their last two steps. A fish's
 /// sprite is only written when its device pixel, its facing or its tilt
 /// frame changes.
-final class OceanTheme: Theme {
-    let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.07, blue: 0.15, alpha: 1)
+package final class OceanTheme: Theme {
+    package let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.07, blue: 0.15, alpha: 1)
 
     enum Tuning {
         /// Side of one art pixel, in points.
@@ -92,7 +92,7 @@ final class OceanTheme: Theme {
     private let slantUniform = SKUniform(name: "u_slant", float: 0)
 
     /// Where the sun is; set its coordinate for the real sun there.
-    var clock = SunClock()
+    package var clock = SunClock()
     private var palette: OceanPalette?
     private var slant: Float = 0
     /// Scene time of the next look at the sun; nil before the first.
@@ -120,7 +120,7 @@ final class OceanTheme: Theme {
     private var obstacleRects: [CGRect] = []
     private var obstacles: [BoidSchool.Obstacle] = []
 
-    func build(in scene: SKScene) {
+    package func build(in scene: SKScene) {
         let size = scene.size
         pixelated.build(in: scene, size: size, backZ: Layer.water - 1)
 
@@ -210,18 +210,27 @@ final class OceanTheme: Theme {
         pixelated.refresh()
     }
 
-    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+    /// The fish keep out of the person as they do of the icons.
+    private var personObstacles: [BoidSchool.Obstacle] = []
+
+    package func setPersonAreas(_ areas: [CGRect]) {
+        personObstacles = areas.map(Self.boidObstacle)
+    }
+
+    private static func boidObstacle(_ rect: CGRect) -> BoidSchool.Obstacle {
+        let field = ObstacleField(rect: rect, margin: Tuning.iconMargin)
+        return BoidSchool.Obstacle(center: SIMD2(Float(field.center.x), Float(field.center.y)),
+                                   radius: Float(field.radius))
+    }
+
+    package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The water's frequencies are multiples of 2π/120, so wrapping keeps
         // the shader's float precise for days.
         timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: 120))
         followTheSun(time: time)
         if obstacles != obstacleRects {
             obstacleRects = obstacles
-            self.obstacles = obstacles.map {
-                let field = ObstacleField(rect: $0, margin: Tuning.iconMargin)
-                return BoidSchool.Obstacle(center: SIMD2(Float(field.center.x), Float(field.center.y)),
-                                           radius: Float(field.radius))
-            }
+            self.obstacles = obstacles.map(Self.boidObstacle)
         }
         if mouse != nil, lastMouse != nil, mouse != lastMouse { mouseMoved = true }
         lastMouse = mouse
@@ -230,6 +239,7 @@ final class OceanTheme: Theme {
         let mouseRadius = Tuning.mouseRadius.lowerBound
             + (Tuning.mouseRadius.upperBound - Tuning.mouseRadius.lowerBound) * Float(stir.strength)
 
+        let allObstacles = personObstacles.isEmpty ? self.obstacles : self.obstacles + personObstacles
         let stepDuration = 1 / Tuning.stepRate
         pending += dt
         var steps = 0
@@ -247,7 +257,7 @@ final class OceanTheme: Theme {
                 var shoalThreats = threats
                 if let predator = predators?.threat(forLayer: shoal.layer) { shoalThreats.append(predator) }
                 let frightened = shoal.school.step(dt: Float(stepDuration), time: simulatedTime,
-                                                   threats: shoalThreats, obstacles: self.obstacles)
+                                                   threats: shoalThreats, obstacles: allObstacles)
                 isActive = isActive || frightened
             }
             pending -= stepDuration

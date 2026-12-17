@@ -1,4 +1,5 @@
 import Foundation
+import SwayEngine
 
 /// Open-Meteo's free APIs (no key): the weather now at a coordinate, and a
 /// city's coordinate from its name. Completions run on the main thread.

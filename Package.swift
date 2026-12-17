@@ -5,9 +5,23 @@ let package = Package(
     name: "Sway",
     platforms: [.macOS(.v14)],
     targets: [
+        .target(
+            name: "SwayEngine",
+            path: "Sources/SwayEngine",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .executableTarget(
             name: "Sway",
+            dependencies: ["SwayEngine"],
             path: "Sources/Sway",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // A prototype: the camera with a theme behind the person.
+        // Built by scripts/build-cam.sh, not released.
+        .executableTarget(
+            name: "SwayCam",
+            dependencies: ["SwayEngine"],
+            path: "Sources/SwayCam",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

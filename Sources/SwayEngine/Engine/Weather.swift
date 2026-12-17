@@ -8,8 +8,8 @@ import Foundation
 /// weather code Open-Meteo gives as `weather_code`); `init(_:)` gives a
 /// typical weather of a kind, for a forced choice. `SWAY_WEATHER` forces one
 /// at launch (`Override`), for checking how each looks.
-struct Weather: Equatable {
-    enum Condition: String, CaseIterable {
+package struct Weather: Equatable {
+    package enum Condition: String, CaseIterable {
         case clear
         case partlyCloudy
         case overcast
@@ -19,7 +19,7 @@ struct Weather: Equatable {
         case snow
         case thunderstorm
 
-        var title: String {
+        package var title: String {
             switch self {
             case .clear: "Clear"
             case .partlyCloudy: "Partly Cloudy"
@@ -53,7 +53,7 @@ struct Weather: Equatable {
         static let traceCover: Double = 0.8
     }
 
-    var condition: Condition
+    package var condition: Condition
     /// 0 for still air, 1 for a storm.
     var wind: Double
     /// How hard it rains or snows: 0 for none (or the lightest), 1 for a downpour.
@@ -70,7 +70,7 @@ struct Weather: Equatable {
 
     /// A typical weather of a kind; `intensity` (0…1) sets how hard it rains
     /// or snows, or how cloudy a dry sky is.
-    init(_ condition: Condition, intensity: Double? = nil) {
+    package init(_ condition: Condition, intensity: Double? = nil) {
         let typical = Self.typical[condition]!
         self = typical
         if let intensity {
@@ -82,7 +82,7 @@ struct Weather: Equatable {
         }
     }
 
-    static let clear = Weather(.clear)
+    package static let clear = Weather(.clear)
 
     private static let typical: [Condition: Weather] = [
         .clear: Weather(condition: .clear, wind: 0.35, precipitation: 0, cloudCover: 0.1),
@@ -105,7 +105,7 @@ struct Weather: Equatable {
     ///   - precipitationRate: in mm/h, if known: a heavier rate than the code
     ///     says raises `precipitation`; a mere trace under a broken sky
     ///     reads as dry (`Tuning.trace`).
-    init(wmoCode: Int, windSpeed: Double, cloudCover: Double, precipitationRate: Double? = nil) {
+    package init(wmoCode: Int, windSpeed: Double, cloudCover: Double, precipitationRate: Double? = nil) {
         var (condition, intensity) = Self.condition(wmoCode: wmoCode)
         var cover = Self.unit(cloudCover / 100)
         if condition == .drizzle || condition == .rain, let rate = precipitationRate,
@@ -178,8 +178,8 @@ struct Weather: Equatable {
     /// optionally its intensity and the wind, 0…1 (`SWAY_WEATHER=rain`,
     /// `SWAY_WEATHER=rain:0.8`, `SWAY_WEATHER=snow:0.5:0.9`). Names are
     /// matched ignoring case, dashes and underscores (`partly-cloudy`).
-    enum Override {
-        static let launch: Weather? = parse(ProcessInfo.processInfo.environment["SWAY_WEATHER"])
+    package enum Override {
+        package static let launch: Weather? = parse(ProcessInfo.processInfo.environment["SWAY_WEATHER"])
 
         static func parse(_ text: String?) -> Weather? {
             guard let text else { return nil }

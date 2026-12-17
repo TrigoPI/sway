@@ -136,7 +136,7 @@ final class WaterTheme: Theme {
         islands.update(time: time)
         palms.update(time: time)
         let seaweedMoves = seaweed.update(dt: dt, time: time, mouse: mouse)
-        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: fishFields,
+        let fishFlee = school.update(dt: dt, time: time, mouse: mouse, obstacles: personFields.isEmpty ? fishFields : fishFields + personFields,
                                      shore: islands.shoreDistance(at:))
         return isActive || seaweedMoves || fishFlee
     }
@@ -209,6 +209,13 @@ final class WaterTheme: Theme {
     }
 
     // MARK: - Icons
+
+    /// The fish keep out of the person as they do of the icons.
+    private var personFields: [ObstacleField] = []
+
+    func setPersonAreas(_ areas: [CGRect]) {
+        personFields = areas.map { ObstacleField(rect: $0, margin: Tuning.fishMargin) }
+    }
 
     private func layOutIcons(_ obstacles: [CGRect]) {
         self.obstacles = obstacles

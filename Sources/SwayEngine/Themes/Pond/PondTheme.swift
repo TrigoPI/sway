@@ -138,6 +138,13 @@ final class PondTheme: Theme {
         pixelated.refresh()
     }
 
+    /// The koi keep out of the person as they do of the icons.
+    private var personFields: [ObstacleField] = []
+
+    func setPersonAreas(_ areas: [CGRect]) {
+        personFields = areas.map { ObstacleField(rect: Perspective.toPlane($0), margin: Tuning.koiMargin) }
+    }
+
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The water's frequencies are multiples of 2π/120, so wrapping keeps
         // the shader's float precise for days.
@@ -163,7 +170,7 @@ final class PondTheme: Theme {
             }
         }
         writeRipples()
-        let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: koiFields)
+        let koiFlee = school.update(dt: dt, time: time, mouse: planeMouse, obstacles: personFields.isEmpty ? koiFields : koiFields + personFields)
         let padsMove = pads.update(dt: dt, time: time, mouse: planeMouse, obstacles: planeObstacles)
         let reedsMove = reeds.update(dt: dt, time: time, mouse: mouse)
         let tuftsMove = tufts.update(dt: dt, time: time, mouse: mouse)

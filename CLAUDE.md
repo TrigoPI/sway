@@ -6,7 +6,11 @@ macOS 14+, universal (arm64 + x86_64).
 
 ## Layout
 
-- `Sources/Sway/` — the whole app, Swift + AppKit + SpriteKit, no dependencies.
+Swift + AppKit + SpriteKit, no dependencies. `Package.swift` has three targets:
+the app (`Sway`), the engine it imports (`SwayEngine`) and a prototype that
+reuses the engine (`SwayCam`).
+
+- `Sources/Sway/` — the wallpaper app (the `Sway` executable).
   - `App/` — the app around the wallpaper.
     - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
       (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
@@ -27,11 +31,18 @@ macOS 14+, universal (arm64 + x86_64).
       rounded to 2 decimals leaves the Mac; other themes make no request and
       never ask for the location. The coordinate also gives `SunClock` the
       real sunrise and sunset.
+- `Sources/SwayEngine/` — the engine and the themes, a library the app
+  imports, so another app in this package can reuse them. What an app uses
+  is marked `package`, never `public`; the rest stays internal.
   - `Engine/` — what every theme runs in.
     - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
-      loop, mouse, icon areas, adaptive frame rate.
+      loop, pointer (the app says what it follows: the mouse, or SwayCam's
+      person), icon areas, person areas, adaptive frame rate.
     - `Theme.swift` — the `Theme` protocol, `ThemeKind` (the menu's list, saved
-      in `UserDefaults`) and the shared `repulsion` helper.
+      in `UserDefaults`) and the shared `repulsion` helper. Person areas
+      (`setPersonAreas`, SwayCam only, may change every frame) feed only
+      what moves; anything laid out around icons ignores them. A new
+      theme should hand them to whatever flows around the icons.
   - `Shared/` — pieces more than one theme uses.
     - `Fish.swift` — fish (slow wandering, fleeing only a moving mouse, so
       they never keep the full frame rate on their own). `FishSchool` takes
@@ -287,14 +298,37 @@ macOS 14+, universal (arm64 + x86_64).
       `SWAY_OCEAN_PREDATOR=shark|barracuda|trevally|any` sends one within
       seconds and the next every few seconds, to check them.
 
-To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
-in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
-per-frame work as cheap as the dots (skip node writes that would not show)
-and report activity honestly so the frame rate can drop.
+To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
+to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
+theme needs it. Keep its per-frame work as cheap as the dots (skip node
+writes that would not show) and report activity honestly so the frame rate
+can drop.
+- `Sources/SwayCam/` — a prototype, not released: the camera with the
+  person cut out and a theme behind them, in a window, to judge the cut-out
+  and its cost before making a virtual camera (#39). Each camera frame
+  drives one step: Vision's person segmentation on the capture queue
+  (`CameraPipeline`, frames dropped while the last is still drawn; what
+  changed in the mask is the person's motion, handed to the theme as the
+  pointer, and the cells of a 16×9 grid the person mostly covers are their
+  silhouette, handed to the theme as person areas: `Theme.setPersonAreas`,
+  which what moves keeps out of like the icon areas, and around which
+  nothing is laid out; View › Show Person Areas outlines them), the theme rendered off screen by `SKRenderer` into a Metal
+  texture at 1280×720 points, 2× (`ThemeRenderer`), the person laid over it
+  by Core Image into a pixel buffer the camera's size (`Compositor`), shown
+  as a layer's contents. A virtual camera would send that buffer on
+  instead. The title shows the fps, each step's time and the process's CPU
+  (not the GPU, nor the system's camera and Vision daemons).
+  `SWAY_CAM_QUALITY=fast|accurate` changes the segmentation's quality
+  (default `balanced`). The wallpaper's weather and location are not
+  there: the Meadow and the Ocean run on their defaults and fixed hours.
 - `Resources/Info.plist` — bundle metadata and the **version**.
+- `Resources/SwayCam/Info.plist` — SwayCam's, with `NSCameraUsageDescription`.
 - `Resources/Icon/` — `logo.png` (source artwork) and the generated `AppIcon.icns`.
 - `scripts/build-app.sh` — builds the universal `build/Sway.app` and
   `build/Sway-<version>.zip`.
+- `scripts/build-cam.sh` — builds `build/SwayCam.app` for this Mac's
+  architecture, ad-hoc signed. `build-app.sh` compiles SwayCam too (it
+  builds the whole package), so CI catches it breaking.
 - `scripts/make-icon.swift` — regenerates `AppIcon.icns` from `logo.png`.
 
 ## Build and check

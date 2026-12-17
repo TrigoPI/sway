@@ -2,26 +2,38 @@ import AppKit
 import SpriteKit
 
 /// The animated wallpaper for one screen. It runs the frame loop, tracks the
-/// mouse and the icon areas, and adapts the frame rate; what is drawn comes
+/// pointer and the icon areas, and adapts the frame rate; what is drawn comes
 /// from its `Theme`.
 ///
-/// Scene coordinates match the window: origin at the bottom-left of the
-/// screen, in points.
-final class WallpaperScene: SKScene {
-    /// The screen's frame in global Cocoa coordinates.
-    let screenFrame: CGRect
-    let theme: Theme
+/// Scene coordinates: origin at the bottom-left, in points.
+package final class WallpaperScene: SKScene {
+    package let theme: Theme
+
+    /// Where the pointer is in scene coordinates, or nil when there is none
+    /// (on another screen). Read each frame; the app decides what it follows.
+    package var pointer: () -> CGPoint? = { nil }
 
     /// Areas the theme keeps away from, in scene coordinates.
-    var obstacles: [CGRect] = [] {
+    package var obstacles: [CGRect] = [] {
         didSet {
             obstaclesChanged = true
             updateObstacleOverlay()
         }
     }
 
-    /// Draws an outline around each obstacle, to check icon alignment.
-    var showsObstacles = false {
+    /// Areas a person covers, in scene coordinates (see `Theme.setPersonAreas`).
+    package var personAreas: [CGRect] = [] {
+        didSet {
+            guard personAreas != oldValue else { return }
+            theme.setPersonAreas(personAreas)
+            obstaclesChanged = true
+            updateObstacleOverlay()
+        }
+    }
+
+    /// Draws an outline around each obstacle, to check icon alignment, and
+    /// around each person area.
+    package var showsObstacles = false {
         didSet { updateObstacleOverlay() }
     }
 
@@ -40,8 +52,7 @@ final class WallpaperScene: SKScene {
     private var obstaclesChanged = false
     private var lastActivity: TimeInterval = 0
 
-    init(size: CGSize, screenFrame: CGRect, theme: Theme) {
-        self.screenFrame = screenFrame
+    package init(size: CGSize, theme: Theme) {
         self.theme = theme
         super.init(size: size)
         scaleMode = .resizeFill
@@ -56,12 +67,12 @@ final class WallpaperScene: SKScene {
         fatalError("init(coder:) is not supported")
     }
 
-    override func update(_ currentTime: TimeInterval) {
+    package override func update(_ currentTime: TimeInterval) {
         let dt = CGFloat(min(currentTime - (lastUpdate ?? currentTime), 1.0 / 15))
         lastUpdate = currentTime
         guard dt > 0 else { return }
 
-        let mouse = mouseLocationInScene()
+        let mouse = pointer()
         var isActive = mouse != lastMouse || obstaclesChanged
         lastMouse = mouse
         obstaclesChanged = false
@@ -94,12 +105,12 @@ final class WallpaperScene: SKScene {
             outline.fillColor = .clear
             obstacleOverlay.addChild(outline)
         }
-    }
-
-    /// The pointer position in this scene, or nil when it is on another screen.
-    private func mouseLocationInScene() -> CGPoint? {
-        let global = NSEvent.mouseLocation
-        guard screenFrame.contains(global) else { return nil }
-        return CGPoint(x: global.x - screenFrame.minX, y: global.y - screenFrame.minY)
+        for rect in personAreas {
+            let outline = SKShapeNode(rect: rect)
+            outline.strokeColor = .systemTeal
+            outline.lineWidth = 1.5
+            outline.fillColor = .clear
+            obstacleOverlay.addChild(outline)
+        }
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import SpriteKit
+import SwayEngine
 
 /// A borderless window that sits just above the system wallpaper and below the
 /// Finder's desktop icons. It ignores the mouse so clicks still reach Finder.
@@ -8,7 +9,7 @@ final class DesktopWindow: NSWindow {
     private let skView: SKView
 
     init(screen: NSScreen, theme: Theme) {
-        scene = WallpaperScene(size: screen.frame.size, screenFrame: screen.frame, theme: theme)
+        scene = WallpaperScene(size: screen.frame.size, theme: theme)
         skView = SKView(frame: NSRect(origin: .zero, size: screen.frame.size))
 
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -25,6 +26,8 @@ final class DesktopWindow: NSWindow {
         skView.autoresizingMask = [.width, .height]
         skView.preferredFramesPerSecond = 60
         skView.ignoresSiblingOrder = true
+        let screenFrame = screen.frame
+        scene.pointer = { Self.mouseLocation(on: screenFrame) }
         skView.presentScene(scene)
         contentView = skView
 
@@ -44,6 +47,14 @@ final class DesktopWindow: NSWindow {
     @objc private func occlusionChanged() {
         guard !Self.ignoresOcclusion else { return }
         skView.isPaused = !occlusionState.contains(.visible)
+    }
+
+    /// The mouse in the coordinates of the screen at `screenFrame` (global
+    /// Cocoa coordinates), or nil when it is on another screen.
+    private static func mouseLocation(on screenFrame: CGRect) -> CGPoint? {
+        let global = NSEvent.mouseLocation
+        guard screenFrame.contains(global) else { return nil }
+        return CGPoint(x: global.x - screenFrame.minX, y: global.y - screenFrame.minY)
     }
 
     /// Hands the scene the icon frames that fall on this screen.

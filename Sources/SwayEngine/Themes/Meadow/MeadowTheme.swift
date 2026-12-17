@@ -48,8 +48,8 @@ import simd
 /// (`MeadowLightning`): flashes light the sky and lift the scene, some with
 /// a bolt drawn between the clouds and the trees; only while one lasts
 /// does the theme ask for the full frame rate.
-final class MeadowTheme: Theme {
-    let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
+package final class MeadowTheme: Theme {
+    package let backgroundColor = NSColor(calibratedRed: 0.54, green: 0.80, blue: 0.92, alpha: 1)
 
     enum Tuning {
         /// Side of one art pixel, in points. Must match the shader.
@@ -85,7 +85,7 @@ final class MeadowTheme: Theme {
     }
 
     /// The weather to show; a change fades in over `Tuning.weatherFade`.
-    var weather: Weather = Weather.Override.launch ?? .clear {
+    package var weather: Weather = Weather.Override.launch ?? .clear {
         didSet {
             guard weather != oldValue else { return }
             target = MeadowWeather(weather)
@@ -107,7 +107,7 @@ final class MeadowTheme: Theme {
     private var shownSnowCover: Float = -1
 
     /// Where the sun is; set its coordinate for the real sun there.
-    var clock = SunClock()
+    package var clock = SunClock()
     private(set) var palette = MeadowPalette.day
     /// The time of day's palette, before the weather.
     private var daylight = MeadowPalette.day
@@ -166,7 +166,7 @@ final class MeadowTheme: Theme {
     /// `u_t` as last written.
     private var cycleTime: Double = 0
 
-    func build(in scene: SKScene) {
+    package func build(in scene: SKScene) {
         let size = scene.size
         columns = Int((size.width / Tuning.pixel).rounded(.up))
         rows = Int((size.height / Tuning.pixel).rounded(.up))
@@ -242,7 +242,11 @@ final class MeadowTheme: Theme {
         }
     }
 
-    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+    package func setPersonAreas(_ areas: [CGRect]) {
+        fireflies.setPersonAreas(areas)
+    }
+
+    package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // Wrapping keeps the shader's float precise for days; the drift and
         // the sway both loop over the period.
         let cycle = Double(time).truncatingRemainder(dividingBy: Tuning.period)
