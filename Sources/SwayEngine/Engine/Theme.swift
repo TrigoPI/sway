@@ -5,7 +5,7 @@ import SpriteKit
 ///
 /// The scene owns everything a theme shares (frame loop, mouse, icon areas,
 /// frame rate); a theme owns its nodes and their physics.
-protocol Theme: AnyObject {
+package protocol Theme: AnyObject {
     var backgroundColor: NSColor { get }
 
     /// Adds the theme's nodes to `scene`, laid out for its size.
@@ -62,7 +62,7 @@ func += (lhs: inout CGVector, rhs: CGVector) {
 }
 
 /// The themes offered in the menu bar.
-enum ThemeKind: String, CaseIterable {
+package enum ThemeKind: String, CaseIterable {
     case dots
     case monstera
     case water
@@ -72,7 +72,7 @@ enum ThemeKind: String, CaseIterable {
     case meadow
     case ocean
 
-    var title: String {
+    package var title: String {
         switch self {
         case .dots: "Dots"
         case .monstera: "Monstera"
@@ -85,7 +85,7 @@ enum ThemeKind: String, CaseIterable {
         }
     }
 
-    func makeTheme() -> Theme {
+    package func makeTheme() -> Theme {
         switch self {
         case .dots: DotsTheme()
         case .monstera: MonsteraTheme()
@@ -101,7 +101,7 @@ enum ThemeKind: String, CaseIterable {
     private static let defaultsKey = "theme"
 
     /// The theme picked last, kept across launches.
-    static var saved: ThemeKind {
+    package static var saved: ThemeKind {
         get { UserDefaults.standard.string(forKey: defaultsKey).flatMap(ThemeKind.init) ?? .dots }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
     }

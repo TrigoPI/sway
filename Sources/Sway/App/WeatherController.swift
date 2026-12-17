@@ -1,4 +1,5 @@
 import AppKit
+import SwayEngine
 
 /// Knows the weather the Meadow theme shows and where it is, and hands both
 /// to every Meadow theme: the weather picked in the menu (Auto or a forced

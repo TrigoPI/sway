@@ -1,4 +1,5 @@
 import CoreLocation
+import SwayEngine
 
 /// The Mac's approximate location, from Location Services: one fix to
 /// about a kilometre, asked for again only once it is old. Nothing is asked

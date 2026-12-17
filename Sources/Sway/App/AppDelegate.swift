@@ -1,4 +1,5 @@
 import AppKit
+import SwayEngine
 
 /// Owns one desktop-level window per screen and the menu bar item.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {

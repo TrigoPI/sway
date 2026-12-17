@@ -6,15 +6,15 @@ import SpriteKit
 /// from its `Theme`.
 ///
 /// Scene coordinates: origin at the bottom-left, in points.
-final class WallpaperScene: SKScene {
-    let theme: Theme
+package final class WallpaperScene: SKScene {
+    package let theme: Theme
 
     /// Where the pointer is in scene coordinates, or nil when there is none
     /// (on another screen). Read each frame; the app decides what it follows.
-    var pointer: () -> CGPoint? = { nil }
+    package var pointer: () -> CGPoint? = { nil }
 
     /// Areas the theme keeps away from, in scene coordinates.
-    var obstacles: [CGRect] = [] {
+    package var obstacles: [CGRect] = [] {
         didSet {
             obstaclesChanged = true
             updateObstacleOverlay()
@@ -22,7 +22,7 @@ final class WallpaperScene: SKScene {
     }
 
     /// Draws an outline around each obstacle, to check icon alignment.
-    var showsObstacles = false {
+    package var showsObstacles = false {
         didSet { updateObstacleOverlay() }
     }
 
@@ -41,7 +41,7 @@ final class WallpaperScene: SKScene {
     private var obstaclesChanged = false
     private var lastActivity: TimeInterval = 0
 
-    init(size: CGSize, theme: Theme) {
+    package init(size: CGSize, theme: Theme) {
         self.theme = theme
         super.init(size: size)
         scaleMode = .resizeFill
@@ -56,7 +56,7 @@ final class WallpaperScene: SKScene {
         fatalError("init(coder:) is not supported")
     }
 
-    override func update(_ currentTime: TimeInterval) {
+    package override func update(_ currentTime: TimeInterval) {
         let dt = CGFloat(min(currentTime - (lastUpdate ?? currentTime), 1.0 / 15))
         lastUpdate = currentTime
         guard dt > 0 else { return }

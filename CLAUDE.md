@@ -6,7 +6,10 @@ macOS 14+, universal (arm64 + x86_64).
 
 ## Layout
 
-- `Sources/Sway/` — the whole app, Swift + AppKit + SpriteKit, no dependencies.
+Swift + AppKit + SpriteKit, no dependencies. `Package.swift` has two targets:
+the app (`Sway`) and the engine it imports (`SwayEngine`).
+
+- `Sources/Sway/` — the wallpaper app (the `Sway` executable).
   - `App/` — the app around the wallpaper.
     - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
       (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
@@ -27,6 +30,9 @@ macOS 14+, universal (arm64 + x86_64).
       rounded to 2 decimals leaves the Mac; other themes make no request and
       never ask for the location. The coordinate also gives `SunClock` the
       real sunrise and sunset.
+- `Sources/SwayEngine/` — the engine and the themes, a library the app
+  imports, so another app in this package can reuse them. What an app uses
+  is marked `package`, never `public`; the rest stays internal.
   - `Engine/` — what every theme runs in.
     - `WallpaperScene.swift` — the SpriteKit scene shared by all themes: frame
       loop, mouse, icon areas, adaptive frame rate.
@@ -287,10 +293,11 @@ macOS 14+, universal (arm64 + x86_64).
       `SWAY_OCEAN_PREDATOR=shark|barracuda|trevally|any` sends one within
       seconds and the next every few seconds, to check them.
 
-To add a theme: a folder in `Themes/`, a class conforming to `Theme`, a case
-in `ThemeKind`; move a piece to `Shared/` once a second theme needs it. Keep its
-per-frame work as cheap as the dots (skip node writes that would not show)
-and report activity honestly so the frame rate can drop.
+To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
+to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
+theme needs it. Keep its per-frame work as cheap as the dots (skip node
+writes that would not show) and report activity honestly so the frame rate
+can drop.
 - `Resources/Info.plist` — bundle metadata and the **version**.
 - `Resources/Icon/` — `logo.png` (source artwork) and the generated `AppIcon.icns`.
 - `scripts/build-app.sh` — builds the universal `build/Sway.app` and

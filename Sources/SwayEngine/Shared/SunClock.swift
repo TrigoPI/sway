@@ -12,12 +12,17 @@ import Foundation
 /// The clock it reads is the wall clock, unless `SWAY_TIME` forces a time of
 /// day (`SWAY_TIME=21:30`) or `SWAY_TIME_SPEED` runs it faster
 /// (`SWAY_TIME_SPEED=600`), for checking how the day looks.
-struct SunClock {
-    struct Coordinate: Equatable {
+package struct SunClock {
+    package struct Coordinate: Equatable {
         /// Degrees, north positive.
-        var latitude: Double
+        package var latitude: Double
         /// Degrees, east positive.
-        var longitude: Double
+        package var longitude: Double
+
+        package init(latitude: Double, longitude: Double) {
+            self.latitude = latitude
+            self.longitude = longitude
+        }
     }
 
     struct Sun: Equatable {
@@ -44,7 +49,7 @@ struct SunClock {
     }
 
     /// Where the sun is worked out for; nil for the stand-in sun.
-    var coordinate: Coordinate?
+    package var coordinate: Coordinate?
     var calendar: Calendar = .current
 
     /// What the clock reads now: the wall clock, or the time `SWAY_TIME`

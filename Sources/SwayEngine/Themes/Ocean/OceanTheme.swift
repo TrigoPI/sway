@@ -17,8 +17,8 @@ import simd
 /// whatever the frame rate, and drawn between their last two steps. A fish's
 /// sprite is only written when its device pixel, its facing or its tilt
 /// frame changes.
-final class OceanTheme: Theme {
-    let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.07, blue: 0.15, alpha: 1)
+package final class OceanTheme: Theme {
+    package let backgroundColor = NSColor(calibratedRed: 0.02, green: 0.07, blue: 0.15, alpha: 1)
 
     enum Tuning {
         /// Side of one art pixel, in points.
@@ -92,7 +92,7 @@ final class OceanTheme: Theme {
     private let slantUniform = SKUniform(name: "u_slant", float: 0)
 
     /// Where the sun is; set its coordinate for the real sun there.
-    var clock = SunClock()
+    package var clock = SunClock()
     private var palette: OceanPalette?
     private var slant: Float = 0
     /// Scene time of the next look at the sun; nil before the first.
@@ -120,7 +120,7 @@ final class OceanTheme: Theme {
     private var obstacleRects: [CGRect] = []
     private var obstacles: [BoidSchool.Obstacle] = []
 
-    func build(in scene: SKScene) {
+    package func build(in scene: SKScene) {
         let size = scene.size
         pixelated.build(in: scene, size: size, backZ: Layer.water - 1)
 
@@ -210,7 +210,7 @@ final class OceanTheme: Theme {
         pixelated.refresh()
     }
 
-    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+    package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The water's frequencies are multiples of 2π/120, so wrapping keeps
         // the shader's float precise for days.
         timeUniform.floatValue = Float(time.truncatingRemainder(dividingBy: 120))

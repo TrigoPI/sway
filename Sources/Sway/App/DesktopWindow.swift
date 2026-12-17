@@ -1,5 +1,6 @@
 import AppKit
 import SpriteKit
+import SwayEngine
 
 /// A borderless window that sits just above the system wallpaper and below the
 /// Finder's desktop icons. It ignores the mouse so clicks still reach Finder.
