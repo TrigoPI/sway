@@ -7,8 +7,11 @@ import Vision
 /// finds the person) on the capture queue, then handed to the main thread
 /// with the person's mask and where they moved.
 ///
-/// Frames arriving while the main thread still works on the last one are
-/// dropped, so a slow step lowers the frame rate instead of adding delay.
+/// The two overlap: the next frame is segmented while the main thread draws
+/// the last, so a frame takes the longer of the two steps, not their sum.
+/// Frames arriving while segmentation is busy are dropped by the capture
+/// output, and a segmented frame is dropped if the main thread is still
+/// drawing, so a slow step lowers the frame rate instead of adding delay.
 final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     struct Frame {
         let camera: CVPixelBuffer
@@ -34,7 +37,8 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         return request
     }()
-    private let busy = OSAllocatedUnfairLock(initialState: false)
+    /// Whether the main thread is still drawing the last frame.
+    private let drawing = OSAllocatedUnfairLock(initialState: false)
     private var previousMask: [UInt8] = []
 
     private enum Tuning {
@@ -99,19 +103,10 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         guard let camera = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let wasBusy = busy.withLock { busy in
-            defer { busy = true }
-            return busy
-        }
-        guard !wasBusy else { return }
-
         let start = CACurrentMediaTime()
         let handler = VNImageRequestHandler(cvPixelBuffer: camera, orientation: .up)
         guard (try? handler.perform([request])) != nil,
-              let mask = request.results?.first?.pixelBuffer else {
-            busy.withLock { $0 = false }
-            return
-        }
+              let mask = request.results?.first?.pixelBuffer else { return }
         let (motion, silhouette) = read(mask)
         let frame = Frame(
             camera: camera,
@@ -120,9 +115,15 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             silhouette: silhouette,
             segmentationTime: CACurrentMediaTime() - start
         )
+        let wasDrawing = drawing.withLock { drawing in
+            defer { drawing = true }
+            return drawing
+        }
+        guard !wasDrawing else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let onFrame else { return }
-            onFrame(frame) { self.busy.withLock { $0 = false } }
+            guard let self else { return }
+            guard let onFrame else { return self.drawing.withLock { $0 = false } }
+            onFrame(frame) { self.drawing.withLock { $0 = false } }
         }
     }
 
