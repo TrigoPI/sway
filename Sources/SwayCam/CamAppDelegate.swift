@@ -15,6 +15,7 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
     private let cameraMenu = NSMenu(title: "Camera")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin(_:)), keyEquivalent: "")
     private var themeItems: [NSMenuItem] = []
+    private var qualityItems: [NSMenuItem] = []
     private var window: NSWindow?
     private let display = CALayer()
 
@@ -46,6 +47,7 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        pipeline.quality = Self.savedQuality
         setUpStatusItem()
         pipeline.onFrame = { [weak self] frame, done in
             self?.draw(frame)
@@ -263,6 +265,17 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
         cameraMenu.delegate = self
         menu.addItem(submenu: cameraMenu, title: "Camera")
 
+        let qualityMenu = NSMenu(title: "Cut-Out")
+        qualityItems = CameraPipeline.Quality.allCases.map { quality in
+            let item = NSMenuItem(title: quality.title, action: #selector(pickQuality(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = quality.rawValue
+            item.state = quality == pipeline.quality ? .on : .off
+            qualityMenu.addItem(item)
+            return item
+        }
+        menu.addItem(submenu: qualityMenu, title: "Cut-Out")
+
         let preview = NSMenuItem(title: "Show Preview", action: #selector(showPreview(_:)), keyEquivalent: "")
         preview.target = self
         menu.addItem(preview)
@@ -302,6 +315,14 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
         updateStatus()
     }
 
+    @objc private func pickQuality(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let quality = CameraPipeline.Quality(rawValue: raw) else { return }
+        pipeline.quality = quality
+        UserDefaults.standard.set(raw, forKey: "camQuality")
+        qualityItems.forEach { $0.state = $0 === sender ? .on : .off }
+    }
+
     /// Outlines the person areas and lets the theme show through the person.
     @objc private func togglePersonAreas(_ sender: NSMenuItem) {
         showsPersonAreas.toggle()
@@ -335,6 +356,13 @@ final class CamAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSW
     private static var savedTheme: ThemeKind {
         get { UserDefaults.standard.string(forKey: "camTheme").flatMap(ThemeKind.init) ?? .ocean }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "camTheme") }
+    }
+
+    /// `SWAY_CAM_QUALITY=fast|balanced` overrides the menu's choice, to measure.
+    private static var savedQuality: CameraPipeline.Quality {
+        let raw = ProcessInfo.processInfo.environment["SWAY_CAM_QUALITY"]
+            ?? UserDefaults.standard.string(forKey: "camQuality")
+        return raw.flatMap(CameraPipeline.Quality.init) ?? .fast
     }
 
     /// The camera picked in the menu, while it is plugged in.

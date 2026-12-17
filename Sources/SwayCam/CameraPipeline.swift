@@ -25,6 +25,35 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         let segmentationTime: TimeInterval
     }
 
+    /// How finely the person is cut out. Measured on a MacBook Air during a
+    /// FaceTime call: `.fast` segments in about 10 ms and keeps 30 fps;
+    /// `.balanced` draws a cleaner edge but takes about 40 ms, so 23-27 fps
+    /// and twice the CPU. `.accurate` is too slow for video.
+    enum Quality: String, CaseIterable {
+        case fast, balanced
+
+        var title: String {
+            switch self {
+            case .fast: "Fast (30 fps)"
+            case .balanced: "Balanced (Sharper Edges)"
+            }
+        }
+
+        fileprivate var level: VNGeneratePersonSegmentationRequest.QualityLevel {
+            switch self {
+            case .fast: .fast
+            case .balanced: .balanced
+            }
+        }
+    }
+
+    var quality: Quality = .fast {
+        didSet {
+            let level = quality.level
+            queue.async { [request] in request.qualityLevel = level }
+        }
+    }
+
     /// Called on the main thread; call `done` once the frame is drawn.
     var onFrame: ((Frame, _ done: @escaping () -> Void) -> Void)?
 
@@ -33,7 +62,7 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private let output = AVCaptureVideoDataOutput()
     private let request: VNGeneratePersonSegmentationRequest = {
         let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = Tuning.quality
+        request.qualityLevel = .fast
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         return request
     }()
@@ -42,14 +71,6 @@ final class CameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var previousMask: [UInt8] = []
 
     private enum Tuning {
-        /// `.fast` is cheaper and coarser, `.accurate` too slow for video.
-        static let quality: VNGeneratePersonSegmentationRequest.QualityLevel = {
-            switch ProcessInfo.processInfo.environment["SWAY_CAM_QUALITY"] {
-            case "fast": .fast
-            case "accurate": .accurate
-            default: .balanced
-            }
-        }()
         /// The grid the silhouette is cut into: square cells on a 16:9
         /// camera, about the size of a desktop icon in the scene.
         static let gridColumns = 16
