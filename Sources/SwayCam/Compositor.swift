@@ -2,10 +2,14 @@ import CoreImage
 import CoreVideo
 import Metal
 
-/// Lays the cut-out person over the theme, mirrored like a selfie view, into
-/// a pixel buffer the size of the camera's frame. That buffer is what a
-/// virtual camera would send on.
+/// Lays the cut-out person over the theme into a 1280×720 pixel buffer: the
+/// frame the Sway Camera sends. It is not mirrored, as a real camera's is
+/// not: the apps mirror their own preview.
 final class Compositor {
+    /// The Sway Camera's frame: the camera's image and the theme are both
+    /// scaled to fill it.
+    static let outputSize = CGSize(width: 1280, height: 720)
+
     private let context: CIContext
     private var pool: CVPixelBufferPool?
     private var poolSize: CGSize = .zero
@@ -15,13 +19,13 @@ final class Compositor {
         context = CIContext(mtlCommandQueue: commandQueue, options: [.cacheIntermediates: false])
     }
 
-    /// The rect of the background, in its own pixels, that fills the camera's
-    /// frame: the middle part when their shapes differ.
-    static func crop(of background: CGSize, toFill frame: CGSize) -> CGRect {
-        let scale = max(frame.width / background.width, frame.height / background.height)
+    /// The rect of an image, in its own pixels, that fills a frame: the
+    /// middle part when their shapes differ.
+    static func crop(of image: CGSize, toFill frame: CGSize) -> CGRect {
+        let scale = max(frame.width / image.width, frame.height / image.height)
         let size = CGSize(width: frame.width / scale, height: frame.height / scale)
         return CGRect(
-            x: (background.width - size.width) / 2, y: (background.height - size.height) / 2,
+            x: (image.width - size.width) / 2, y: (image.height - size.height) / 2,
             width: size.width, height: size.height
         )
     }
@@ -29,15 +33,19 @@ final class Compositor {
     /// - Parameter personOpacity: below 1, the theme shows through the person.
     func compose(camera: CVPixelBuffer, mask: CVPixelBuffer, background: CIImage,
                  personOpacity: CGFloat = 1) -> CVPixelBuffer? {
-        let person = CIImage(cvPixelBuffer: camera).oriented(.upMirrored)
-        let frame = person.extent
-        guard frame.width > 0, frame.height > 0, let output = makeBuffer(size: frame.size) else { return nil }
+        let size = Self.outputSize
+        let cameraImage = CIImage(cvPixelBuffer: camera)
+        guard cameraImage.extent.width > 0, cameraImage.extent.height > 0,
+              let output = makeBuffer(size: size) else { return nil }
 
-        let maskImage = CIImage(cvPixelBuffer: mask).oriented(.upMirrored)
-        var fittedMask = maskImage.transformed(by: CGAffineTransform(
-            scaleX: frame.width / maskImage.extent.width,
-            y: frame.height / maskImage.extent.height
-        ))
+        let maskImage = CIImage(cvPixelBuffer: mask)
+        var fittedMask = Self.fill(
+            maskImage.transformed(by: CGAffineTransform(
+                scaleX: cameraImage.extent.width / maskImage.extent.width,
+                y: cameraImage.extent.height / maskImage.extent.height
+            )),
+            size
+        )
         if personOpacity < 1 {
             fittedMask = fittedMask.applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": CIVector(x: personOpacity, y: 0, z: 0, w: 0),
@@ -46,19 +54,22 @@ final class Compositor {
             ])
         }
 
-        let crop = Self.crop(of: background.extent.size, toFill: frame.size)
-        let scale = frame.width / crop.width
-        let fittedBackground = background
+        let composite = Self.fill(cameraImage, size).applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: Self.fill(background, size),
+            kCIInputMaskImageKey: fittedMask,
+        ])
+        context.render(composite, to: output, bounds: CGRect(origin: .zero, size: size), colorSpace: colorSpace)
+        return output
+    }
+
+    /// The image, its extent starting at zero, cropped and scaled to fill `size`.
+    private static func fill(_ image: CIImage, _ size: CGSize) -> CIImage {
+        let crop = crop(of: image.extent.size, toFill: size)
+        let scale = size.width / crop.width
+        return image
             .cropped(to: crop)
             .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY)
                 .concatenating(CGAffineTransform(scaleX: scale, y: scale)))
-
-        let composite = person.applyingFilter("CIBlendWithMask", parameters: [
-            kCIInputBackgroundImageKey: fittedBackground,
-            kCIInputMaskImageKey: fittedMask,
-        ])
-        context.render(composite, to: output, bounds: frame, colorSpace: colorSpace)
-        return output
     }
 
     private func makeBuffer(size: CGSize) -> CVPixelBuffer? {

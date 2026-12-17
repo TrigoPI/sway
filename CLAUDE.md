@@ -6,9 +6,11 @@ macOS 14+, universal (arm64 + x86_64).
 
 ## Layout
 
-Swift + AppKit + SpriteKit, no dependencies. `Package.swift` has three targets:
-the app (`Sway`), the engine it imports (`SwayEngine`) and a prototype that
-reuses the engine (`SwayCam`).
+Swift + AppKit + SpriteKit, no dependencies. `Package.swift` has four targets:
+the app (`Sway`), the engine it imports (`SwayEngine`, also a library
+product) and a virtual camera that reuses the engine (`SwayCam` and its
+camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
+`SwayCam.xcodeproj` builds and signs them.
 
 - `Sources/Sway/` — the wallpaper app (the `Sway` executable).
   - `App/` — the app around the wallpaper.
@@ -303,32 +305,75 @@ to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
 theme needs it. Keep its per-frame work as cheap as the dots (skip node
 writes that would not show) and report activity honestly so the frame rate
 can drop.
-- `Sources/SwayCam/` — a prototype, not released: the camera with the
-  person cut out and a theme behind them, in a window, to judge the cut-out
-  and its cost before making a virtual camera (#39). Each camera frame
-  drives one step: Vision's person segmentation on the capture queue
-  (`CameraPipeline`, frames dropped while the last is still drawn; what
-  changed in the mask is the person's motion, handed to the theme as the
-  pointer, and the cells of a 16×9 grid the person mostly covers are their
-  silhouette, handed to the theme as person areas: `Theme.setPersonAreas`,
-  which what moves keeps out of like the icon areas, and around which
-  nothing is laid out; View › Show Person Areas outlines them), the theme rendered off screen by `SKRenderer` into a Metal
-  texture at 1280×720 points, 2× (`ThemeRenderer`), the person laid over it
-  by Core Image into a pixel buffer the camera's size (`Compositor`), shown
-  as a layer's contents. A virtual camera would send that buffer on
-  instead. The title shows the fps, each step's time and the process's CPU
-  (not the GPU, nor the system's camera and Vision daemons).
-  `SWAY_CAM_QUALITY=fast|accurate` changes the segmentation's quality
-  (default `balanced`). The wallpaper's weather and location are not
-  there: the Meadow and the Ocean run on their defaults and fixed hours.
+- `Sources/SwayCam/` — SwayCam, not released: a menu bar app that films
+  you, cuts you out over a theme and feeds that to the Sway Camera, a
+  virtual camera FaceTime, Zoom or Meet can pick (#39, #41). Each camera
+  frame drives one step: Vision's person segmentation on the capture queue
+  (`CameraPipeline`; the next frame is segmented while the main thread draws
+  the last, and frames are dropped while either is busy; what changed in
+  the mask is the person's motion, handed to the theme as the pointer, and
+  the cells of a 16×9 grid the person mostly covers are their silhouette,
+  handed to the theme as person areas: `Theme.setPersonAreas`, which what
+  moves keeps out of like the icon areas, and around which nothing is laid
+  out; Show Person Areas outlines them), the theme rendered off screen by
+  `SKRenderer` into a Metal texture at 1280×720 points, 2×
+  (`ThemeRenderer`), the person laid over it by Core Image into a 1280×720
+  pixel buffer, **not mirrored**, as a real camera's (the apps mirror their
+  own preview, and so does SwayCam's) (`Compositor`), enqueued into the
+  camera's sink stream through CoreMediaIO (`VirtualCamera`).
+  - It films only while an app uses the Sway Camera (the extension's
+    custom device property `sinu`, which `VirtualCamera` listens to) or the
+    preview window is open; otherwise the camera is off and SwayCam and
+    the extension use no CPU. Never read the camera's source stream from
+    SwayCam: it would count as an app using it. The Sway Camera is left
+    out of the cameras SwayCam films with.
+  - `ExtensionInstaller` installs the extension at each launch
+    (`OSSystemExtensionRequest`, replacing an older build); macOS only does
+    so for an app in `/Applications`, and the user allows it once in
+    System Settings › General › Login Items & Extensions › Camera
+    Extensions. `systemextensionsctl list` shows its state.
+  - The Cut-Out menu picks the segmentation's quality (`camQuality`):
+    measured on a MacBook Air during a FaceTime call, Fast keeps a steady
+    30 fps at about 37% of a core (segment 10 ms, render 5, composite 2);
+    Balanced draws a cleaner edge but takes 40 ms, so 23–27 fps at about
+    70%. `SWAY_CAM_QUALITY=fast|balanced` overrides it.
+  - While filming, each second's fps, step times and process CPU (not the
+    GPU, nor the system's camera and Vision daemons) go to the preview's
+    title, the menu bar item's tooltip and the log: `log stream --level
+    info --predicate 'subsystem == "io.github.trigopi.sway.cam"'`.
+  - The wallpaper's weather and location are not there: the Meadow and the
+    Ocean run on their defaults and fixed hours.
+- `Sources/SwayCamExtension/` — the camera extension (CoreMediaIO,
+  `.systemextension`, sandboxed): one device, Sway Camera, with a sink
+  stream SwayCam feeds and a source stream the apps read, 1280×720 BGRA.
+  The source runs on its own 30 Hz clock, repeating the last frame while
+  the next is late, and shows a placeholder after a second without one.
+  It only forwards frames: all the work is SwayCam's. Its device
+  identifier is shared with `VirtualCamera.deviceID`.
+- `SwayCam.xcodeproj` — builds `SwayCam.app` with the extension in
+  `Contents/Library/SystemExtensions`, from the same folders (synchronized
+  groups), taking `SwayEngine` from the package. The app target sets
+  `SWIFT_PACKAGE_NAME = sway`, the package's name, so the engine's
+  `package` API is visible to it. Automatic signing, Apple Development,
+  team `ZC7389KBT4`; bundle identifiers `io.github.trigopi.sway.cam` and
+  `….cam.extension` (the extension's must start with the app's, and its
+  Mach service name with its app group). Ad-hoc signing does not load an
+  extension.
 - `Resources/Info.plist` — bundle metadata and the **version**.
-- `Resources/SwayCam/Info.plist` — SwayCam's, with `NSCameraUsageDescription`.
+- `Resources/SwayCam/`, `Resources/SwayCamExtension/` — the Info.plist and
+  entitlements of SwayCam (camera, system extension install) and of its
+  extension (sandbox, app group, `CMIOExtensionMachServiceName`).
 - `Resources/Icon/` — `logo.png` (source artwork) and the generated `AppIcon.icns`.
 - `scripts/build-app.sh` — builds the universal `build/Sway.app` and
   `build/Sway-<version>.zip`.
-- `scripts/build-cam.sh` — builds `build/SwayCam.app` for this Mac's
-  architecture, ad-hoc signed. `build-app.sh` compiles SwayCam too (it
-  builds the whole package), so CI catches it breaking.
+- `scripts/build-cam.sh` — builds SwayCam with `xcodebuild` (it may
+  register this Mac and the identifiers with the team) and installs it in
+  `/Applications`. Each build gets a new `CFBundleVersion`, so the
+  extension is replaced; an extension replaced while still waiting for the
+  user's approval may need approving again. `build-app.sh` compiles SwayCam
+  and its extension too, unsigned (it builds the whole package), so CI
+  catches them breaking; CI does not build the Xcode project, which needs
+  signing.
 - `scripts/make-icon.swift` — regenerates `AppIcon.icns` from `logo.png`.
 
 ## Build and check

@@ -1,0 +1,359 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5C0000000000000000000101 /* SwayEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000000000000000000401 /* SwayEngine */; };
+		5C0000000000000000000102 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000203 /* AppIcon.icns */; };
+		5C0000000000000000000103 /* io.github.trigopi.sway.cam.extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000202 /* io.github.trigopi.sway.cam.extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C0000000000000000000501 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C0000000000000000000702;
+			remoteInfo = SwayCamExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5C0000000000000000000601 /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				5C0000000000000000000103 /* io.github.trigopi.sway.cam.extension.systemextension in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5C0000000000000000000201 /* SwayCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwayCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C0000000000000000000202 /* io.github.trigopi.sway.cam.extension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = io.github.trigopi.sway.cam.extension.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C0000000000000000000203 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = AppIcon.icns; path = Resources/Icon/AppIcon.icns; sourceTree = "<group>"; };
+		5C0000000000000000000204 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Resources/SwayCam/Info.plist; sourceTree = "<group>"; };
+		5C0000000000000000000205 /* SwayCam.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = SwayCam.entitlements; path = Resources/SwayCam/SwayCam.entitlements; sourceTree = "<group>"; };
+		5C0000000000000000000206 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Resources/SwayCamExtension/Info.plist; sourceTree = "<group>"; };
+		5C0000000000000000000207 /* SwayCamExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = SwayCamExtension.entitlements; path = Resources/SwayCamExtension/SwayCamExtension.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5C0000000000000000000301 /* SwayCam */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Sources/SwayCam; sourceTree = "<group>"; };
+		5C0000000000000000000302 /* SwayCamExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Sources/SwayCamExtension; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5C0000000000000000000801 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C0000000000000000000101 /* SwayEngine in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000802 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5C0000000000000000000901 = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000301 /* SwayCam */,
+				5C0000000000000000000302 /* SwayCamExtension */,
+				5C0000000000000000000903 /* Resources */,
+				5C0000000000000000000902 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000902 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000201 /* SwayCam.app */,
+				5C0000000000000000000202 /* io.github.trigopi.sway.cam.extension.systemextension */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000903 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000203 /* AppIcon.icns */,
+				5C0000000000000000000204 /* Info.plist */,
+				5C0000000000000000000205 /* SwayCam.entitlements */,
+				5C0000000000000000000206 /* Info.plist */,
+				5C0000000000000000000207 /* SwayCamExtension.entitlements */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5C0000000000000000000701 /* SwayCam */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000C02 /* Build configuration list for PBXNativeTarget "SwayCam" */;
+			buildPhases = (
+				5C0000000000000000000A01 /* Sources */,
+				5C0000000000000000000801 /* Frameworks */,
+				5C0000000000000000000B01 /* Resources */,
+				5C0000000000000000000601 /* Embed System Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C0000000000000000000D01 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000301 /* SwayCam */,
+			);
+			name = SwayCam;
+			packageProductDependencies = (
+				5C0000000000000000000401 /* SwayEngine */,
+			);
+			productName = SwayCam;
+			productReference = 5C0000000000000000000201 /* SwayCam.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5C0000000000000000000702 /* SwayCamExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000C03 /* Build configuration list for PBXNativeTarget "SwayCamExtension" */;
+			buildPhases = (
+				5C0000000000000000000A02 /* Sources */,
+				5C0000000000000000000802 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000302 /* SwayCamExtension */,
+			);
+			name = SwayCamExtension;
+			productName = SwayCamExtension;
+			productReference = 5C0000000000000000000202 /* io.github.trigopi.sway.cam.extension.systemextension */;
+			productType = "com.apple.product-type.system-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5C0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 5C0000000000000000000C01 /* Build configuration list for PBXProject "SwayCam" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5C0000000000000000000901;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5C0000000000000000000E01 /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5C0000000000000000000902 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5C0000000000000000000701 /* SwayCam */,
+				5C0000000000000000000702 /* SwayCamExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C0000000000000000000B01 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C0000000000000000000102 /* AppIcon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5C0000000000000000000A01 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000A02 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C0000000000000000000D01 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C0000000000000000000702 /* SwayCamExtension */;
+			targetProxy = 5C0000000000000000000501 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5C0000000000000000000F01 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = ZC7389KBT4;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000F02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = ZC7389KBT4;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		5C0000000000000000000F03 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/SwayCam/SwayCam.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Resources/SwayCam/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trigopi.sway.cam;
+				PRODUCT_NAME = SwayCam;
+				SWIFT_PACKAGE_NAME = sway;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000F04 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/SwayCam/SwayCam.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Resources/SwayCam/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trigopi.sway.cam;
+				PRODUCT_NAME = SwayCam;
+				SWIFT_PACKAGE_NAME = sway;
+			};
+			name = Release;
+		};
+		5C0000000000000000000F05 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/SwayCamExtension/SwayCamExtension.entitlements;
+				INFOPLIST_FILE = Resources/SwayCamExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trigopi.sway.cam.extension;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000F06 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/SwayCamExtension/SwayCamExtension.entitlements;
+				INFOPLIST_FILE = Resources/SwayCamExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.trigopi.sway.cam.extension;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5C0000000000000000000C01 /* Build configuration list for PBXProject "SwayCam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000F01 /* Debug */,
+				5C0000000000000000000F02 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C0000000000000000000C02 /* Build configuration list for PBXNativeTarget "SwayCam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000F03 /* Debug */,
+				5C0000000000000000000F04 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C0000000000000000000C03 /* Build configuration list for PBXNativeTarget "SwayCamExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000F05 /* Debug */,
+				5C0000000000000000000F06 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5C0000000000000000000E01 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5C0000000000000000000401 /* SwayEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C0000000000000000000E01 /* XCLocalSwiftPackageReference "." */;
+			productName = SwayEngine;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5C0000000000000000000001 /* Project object */;
+}
