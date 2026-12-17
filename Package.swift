@@ -15,6 +15,14 @@ let package = Package(
             dependencies: ["SwayEngine"],
             path: "Sources/Sway",
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // A prototype: the camera with a theme behind the person.
+        // Built by scripts/build-cam.sh, not released.
+        .executableTarget(
+            name: "SwayCam",
+            dependencies: ["SwayEngine"],
+            path: "Sources/SwayCam",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]
 )
