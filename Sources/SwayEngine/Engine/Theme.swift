@@ -17,6 +17,17 @@ package protocol Theme: AnyObject {
     ///   - obstacles: the icon areas to keep away from, in scene coordinates.
     /// - Returns: whether something moves fast enough to need the full frame rate.
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool
+
+    /// Hands the theme the areas a person covers (SwayCam's camera), in scene
+    /// coordinates; called before `update` whenever they change, which can
+    /// be every frame. What moves keeps out of them as it does of the icon
+    /// areas, but nothing is laid out around them. The wallpaper never sets
+    /// them; a theme that ignores them needs nothing.
+    func setPersonAreas(_ areas: [CGRect])
+}
+
+package extension Theme {
+    func setPersonAreas(_ areas: [CGRect]) {}
 }
 
 /// An icon area seen as a round field that pushes from its centre with a

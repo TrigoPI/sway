@@ -21,7 +21,18 @@ package final class WallpaperScene: SKScene {
         }
     }
 
-    /// Draws an outline around each obstacle, to check icon alignment.
+    /// Areas a person covers, in scene coordinates (see `Theme.setPersonAreas`).
+    package var personAreas: [CGRect] = [] {
+        didSet {
+            guard personAreas != oldValue else { return }
+            theme.setPersonAreas(personAreas)
+            obstaclesChanged = true
+            updateObstacleOverlay()
+        }
+    }
+
+    /// Draws an outline around each obstacle, to check icon alignment, and
+    /// around each person area.
     package var showsObstacles = false {
         didSet { updateObstacleOverlay() }
     }
@@ -90,6 +101,13 @@ package final class WallpaperScene: SKScene {
         for rect in obstacles {
             let outline = SKShapeNode(rect: rect, cornerRadius: 6)
             outline.strokeColor = .systemPink
+            outline.lineWidth = 1.5
+            outline.fillColor = .clear
+            obstacleOverlay.addChild(outline)
+        }
+        for rect in personAreas {
+            let outline = SKShapeNode(rect: rect)
+            outline.strokeColor = .systemTeal
             outline.lineWidth = 1.5
             outline.fillColor = .clear
             obstacleOverlay.addChild(outline)
