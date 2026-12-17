@@ -107,6 +107,7 @@ final class OceanTheme: Theme {
     private let kelp = OceanKelp()
     private var bubbles: OceanBubbles?
     private var jellies: OceanJellies?
+    private var plankton: OceanPlankton?
     private let fishNode = SKNode()
     private weak var scene: SKScene?
     /// Time left over towards the next step, in seconds.
@@ -200,6 +201,7 @@ final class OceanTheme: Theme {
         bubbles = OceanBubbles(parent: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish,
                                water: { Self.water(atHeight: $0) })
         jellies = OceanJellies(parent: fishNode, size: size, pixel: Tuning.pixel, fishZ: Layer.fish)
+        plankton = OceanPlankton(parent: fishNode, pixel: Tuning.pixel, fishZ: Layer.fish)
         lookAtTheSun()
         // Lanternfish start where the hour puts them: far below by day.
         if let lantern { shoals[lantern].school.offset(by: SIMD2(0, shoals[lantern].school.lift)) }
@@ -261,6 +263,7 @@ final class OceanTheme: Theme {
         let scale = Float(scene?.view?.window?.backingScaleFactor ?? 2)
         bubbles?.update(dt: dt, mouse: mouse, scale: scale)
         jellies?.update(dt: dt, mouse: mouse, scale: scale)
+        plankton?.update(dt: dt, mouse: mouse, predator: predators?.wake, scale: scale)
         pixelated.refresh()
         return isActive
     }
@@ -334,6 +337,7 @@ final class OceanTheme: Theme {
         raysUniform.vectorFloat4Value = new.rays
         night = new.night
         jellies?.setNight(night)
+        plankton?.setNight(night)
         if let lantern, let scene {
             // By night they rise into view; by day they sink out of it.
             shoals[lantern].school.lift = -Float(scene.size.height) * Tuning.lanternDepth * (1 - night)

@@ -156,6 +156,14 @@ final class OceanPredators {
         }
     }
 
+    /// The predator in the water, for the plankton it lights up: where it
+    /// is, its velocity, its length and its depth among the layers.
+    var wake: (position: SIMD2<Float>, velocity: SIMD2<Float>, length: Float, layer: CGFloat)? {
+        guard let s = swimmer else { return nil }
+        let kind = Self.kinds[s.kind]
+        return (s.position, s.velocity, Float(CGFloat(kind.fish.width) * pixel), kind.layer)
+    }
+
     /// The predator as a threat to the school on `layer` (0 the farthest),
     /// reaching less far the more layers lie between them.
     func threat(forLayer layer: Int) -> BoidSchool.Threat? {

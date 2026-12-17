@@ -250,6 +250,13 @@ macOS 14+, universal (arm64 + x86_64).
       below elsewhere. A pale halo rings each one. Additive and untinted,
       as bright as `night`; hidden and not moved by day; a moving mouse
       pushes them gently; they never ask for the full frame rate.
+    - `Ocean/OceanPlankton.swift` — bioluminescent plankton at night: a
+      moving mouse (in front of everything) and a passing predator (at its
+      depth, from its back half, `OceanPredators.wake`) leave a trail of
+      blue sparks, a dot or a brighter cross, that flare, drift with what
+      stirred them and fade over a second or two. From a pool of 120
+      sprites, each in the scene only while lit, additive and untinted, as bright as `night`; none by day.
+      They never ask for the full frame rate: what stirs them keeps it.
     - `Ocean/BoidSchool.swift` — the Ocean's fish as boids (separation,
       alignment, cohesion), seen from the side: mostly level, wrapping
       around out of sight horizontally, kept in a band of depth. Neighbours
