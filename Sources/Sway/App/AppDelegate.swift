@@ -12,11 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var themeItem: NSMenuItem!
     private var weatherItem: NSMenuItem!
     private var iconAreasItem: NSMenuItem!
+    private var swayWindow: SwayWindowController!
 
     private var weather: WeatherController { model.weather }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = AppModel()
+        swayWindow = SwayWindowController(model: model)
         setUpStatusItem()
         model.onAestheticChange = { [weak self] in self?.rebuildWindows() }
         model.onIconAreasChange = { [weak self] in
@@ -43,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windows.forEach { $0.updateIcons(frames) }
         }
         iconTracker.start()
+
+        if SwayWindowController.isFirstLaunch {
+            swayWindow.show(.gallery)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -96,6 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
 
+        let open = NSMenuItem(title: "Open Sway…", action: #selector(openSwayWindow(_:)), keyEquivalent: ",")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+
         let themeMenu = NSMenu()
         themeMenu.delegate = self
         themeItem = NSMenuItem(title: "Aesthetic", action: nil, keyEquivalent: "")
@@ -114,6 +125,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Sway", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
+    }
+
+    @objc private func openSwayWindow(_ sender: NSMenuItem) {
+        swayWindow.show()
+    }
+
+    /// Sway opened again from the Finder (or Spotlight) while it runs: it has
+    /// no Dock icon, so this is how the user asks for its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        swayWindow.show()
+        return false
     }
 
     // MARK: - Aesthetic menu

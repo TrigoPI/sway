@@ -139,6 +139,41 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.open(WebThemeLibrary.folder)
     }
 
+    /// Opens `THEMES.md`, the guide to making a theme, copied into the
+    /// themes folder at each launch.
+    func openThemesGuide() {
+        let guide = WebThemeLibrary.folder.appendingPathComponent("THEMES.md")
+        if FileManager.default.fileExists(atPath: guide.path) {
+            NSWorkspace.shared.open(guide)
+        } else {
+            openThemesFolder()
+        }
+    }
+
+    func reveal(_ theme: WebTheme) {
+        NSWorkspace.shared.activateFileViewerSelecting([theme.folder])
+    }
+
+    /// Moves a web theme's folder to the Trash, once the user agrees; the
+    /// desktop falls back to the native theme if it showed it.
+    func trash(_ theme: WebTheme) {
+        NSApp.activate()
+        let ask = NSAlert()
+        ask.messageText = "Move “\(theme.name)” to the Trash?"
+        ask.informativeText = "Its folder goes to the Trash, where you can get it back."
+        ask.addButton(withTitle: "Move to Trash")
+        ask.addButton(withTitle: "Cancel")
+        guard ask.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try FileManager.default.trashItem(at: theme.folder, resultingItemURL: nil)
+        } catch {
+            alert("“\(theme.name)” could not be moved to the Trash.", error.localizedDescription)
+            return
+        }
+        refreshWebThemes()
+        if isShown(theme) { show(.native(ThemeKind.saved)) }
+    }
+
     func alert(_ message: String, _ detail: String) {
         let alert = NSAlert()
         alert.messageText = message
