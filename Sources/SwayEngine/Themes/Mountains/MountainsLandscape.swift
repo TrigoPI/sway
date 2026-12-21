@@ -244,11 +244,13 @@ enum MountainsLandscape {
         if (stars > 0.0) {
             c += vec3(0.9, 0.92, 1.0) * starsAt(p, t) * stars * (1.0 - glow);
         }
-        // The sun or the moon: a disc with an edge a pixel wide. The sun is
-        // warmer at its foot; the moon shows its phase, its dark part faint.
+        // The sun or the moon: a disc with an edge a pixel wide. The sun
+        // burns white at its heart, its colour at its rim; the moon shows
+        // its phase, its dark part faint.
         float edge = max(pix, 0.0008);
-        float disc = smoothstep(sun.z + edge, sun.z - edge, length(toSun));
-        vec3 face = orb * mix(0.9, 1.05, smoothstep(-sun.z, sun.z, toSun.y));
+        float r = length(toSun);
+        float disc = smoothstep(sun.z + edge, sun.z - edge, r);
+        vec3 face = mix(vec3(1.0, 0.99, 0.95), orb * vec3(1.0, 0.94, 0.76), smoothstep(0.15, 1.0, r / sun.z));
         if (moon.x > 0.5) {
             vec2 q = toSun / sun.z;
             float across = sqrt(max(1.0 - q.y * q.y, 0.0));
@@ -379,6 +381,29 @@ enum MountainsLandscape {
                 }
             }
             col = mix(u_mist, col, through);
+        }
+
+        // The sun's glare: a bright corona close around the disc, a wide
+        // soft bloom, and faint rays turning slowly. A ridge in front of
+        // the sun hides it, all but a glow spilling over its crest. None
+        // at night.
+        if (u_moon.x < 0.5 && u_sun.w > 0.0) {
+            vec2 toSun = p - u_sun.xy;
+            float r = length(toSun);
+            if (r < 0.6) {
+                float past = max(r - u_sun.z, 0.0);
+                float angle = atan(toSun.y, toSun.x);
+                float rays = 0.75 + 0.25 * sin(angle * 9.0 + u_t * 0.6) * sin(angle * 5.0 - u_t * 0.4);
+                float corona = exp(-past / (u_sun.z * 0.4)) * 0.55
+                             + exp(-past / (u_sun.z * 2.2)) * 0.3 * rays
+                             + exp(-r * 5.0) * 0.12;
+                if (owner >= 0.0) {
+                    corona *= 0.35 * exp(-below * 60.0);
+                }
+                vec3 warm = u_orb * vec3(1.0, 0.86, 0.62);
+                // Screened over, so it brightens without burning to white.
+                col = 1.0 - (1.0 - col) * (1.0 - clamp(warm * corona * u_sun.w, 0.0, 1.0));
+            }
         }
 
         gl_FragColor = vec4(col, 1.0);

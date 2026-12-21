@@ -371,7 +371,11 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       over one device pixel across the edge; keep that test in the ridge
       loop as selects, since a branch there costs about a millisecond a
       frame. It ignores the icons.
-      GPU time at 2880×1800 on an M1: about 4.2 ms a frame (the Water 3.4,
+      The sun is a warm disc with a white heart and a glare (a corona, a
+      wide bloom, faint turning rays) screened over the sky, so it never
+      burns to white; a ridge in front hides it but for a glow over its
+      crest.
+      GPU time at 2880×1800 on an M1: about 4.4 ms a frame (the Water 3.4,
       the Ocean 3.2, the Meadow 3.0, measured the same way); the sheets of
       mist are half of it. About 4% of a core at the idle frame rate.
     - `Mountains/MountainsPalette.swift` — its day and night on the Mac's
