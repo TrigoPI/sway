@@ -7,7 +7,9 @@ import simd
 /// bed of moss with rings raked around it; a few stones of the garden's
 /// own where no icon is. The shade of leaves drifts over a corner. The
 /// mouse rakes a groove through the sand that fills in slowly (`ZenRake`);
-/// only raking keeps the full frame rate.
+/// only raking keeps the full frame rate. Now and then a maple leaf falls
+/// and lies on the sand a while (`ZenLeaves`); `SWAY_ZEN_EVENT=leaf` drops
+/// one at launch.
 ///
 /// One full-screen sprite draws it all with a fragment shader (`ZenSand`)
 /// over the stones' field (`ZenStones`), worked out again only when the
@@ -28,6 +30,10 @@ package final class ZenGardenTheme: Theme {
     private var clock = Double.random(in: 0..<3_600)
 
     private let rake = ZenRake()
+    /// Each launch drops its own leaves, but the same ones while
+    /// `SWAY_TIME` is set, so a check sees the same each time.
+    private let leaves = ZenLeaves(seed: ProcessInfo.processInfo.environment["SWAY_TIME"] != nil
+        ? 0 : UInt64(Date().timeIntervalSince1970))
     private let timeUniform = SKUniform(name: "u_t", float: 0)
 
     package init() {}
@@ -49,13 +55,19 @@ package final class ZenGardenTheme: Theme {
         scene.addChild(sprite)
         garden = sprite
         layOut(icons: [])
+        leaves.build(in: scene, size: size, zPosition: 1)
+        if ProcessInfo.processInfo.environment["SWAY_ZEN_EVENT"] == "leaf" {
+            leaves.drop(avoiding: [])
+        }
     }
 
     package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(clock)
         layOut(icons: obstacles)
-        return rake.update(dt: dt, mouse: mouse)
+        let raking = rake.update(dt: dt, mouse: mouse)
+        let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles)
+        return raking || falling
     }
 
     /// Lays the stones out again, and works out their field, if they moved.
