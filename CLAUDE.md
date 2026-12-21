@@ -363,8 +363,10 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       point a texel, one row a ridge (height in 16 bits over r and g,
       slope in b, alpha opaque: SpriteKit takes the data as premultiplied),
       so the shader only reads them. Shader functions get no uniforms:
-      pass them as arguments. The mist and the sky's streaks drift on a
-      slow clock that starts at random and wraps every day. The ridges
+      pass them as arguments. The mist churns (two noises drifting about
+      12 points a second opposite ways), its sheets breathe and waves roll
+      along their tops; it and the sky's streaks run on a clock that
+      starts at random and wraps every day, at the idle frame rate. The ridges
       shift with the mouse by the square of their depth (a parallax,
       eased; full frame rate only while it moves). Crests are antialiased:
       the nearest crest passing just under a pixel is mixed over it, fading

@@ -194,19 +194,22 @@ enum MountainsLandscape {
     }
 
     // The mist lying in front of ridge k, over what is behind it: a sheet
-    // at a fixed height above its foot, thinning upwards, in puffs. The
-    // puffs come from two noises read once a pixel (puffs), each sheet
-    // mixing them its own way: a noise a sheet would cost twice the GPU.
-    float mistIn(float k, vec2 p, vec2 puffs, float t) {
+    // above its foot, thinning upwards, in puffs. The puffs come from two
+    // noises read once a pixel (puffs), drifting opposite ways, and its top
+    // from two waves running along the screen (waves), each sheet mixing
+    // them its own way: its own noise would cost twice the GPU.
+    float mistIn(float k, vec2 p, vec2 puffs, vec2 waves, float t) {
         float d = depthOf(k);
         float base = footOf(k);
-        // Each sheet rises and sinks a little, slowly, out of step.
-        float top = base + mix(0.10, 0.16, d) + 0.015 * sin(t * 0.8 + k * 1.7);
+        // Each sheet breathes, rising and sinking out of step, and waves
+        // roll along its top.
+        float top = base + mix(0.10, 0.16, d) + 0.014 * sin(t * 7.0 + k * 1.7)
+                  + mix(0.012, 0.022, d) * mix(waves.x, waves.y, fract(k * 0.37));
         // Linear ramps, squared: smoothsteps here cost a tenth of the frame.
         float sheet = clamp((top - p.y) / 0.07, 0.0, 1.0) * clamp((p.y - base + 0.02) / 0.07, 0.0, 1.0);
         sheet *= sheet;
         float puff = mix(puffs.x, puffs.y, fract(k * 0.618));
-        return sheet * (0.15 + 0.85 * smoothstep(0.25, 0.8, puff)) * mix(1.0, 0.45, d * d);
+        return sheet * (0.08 + 0.92 * smoothstep(0.3, 0.75, puff)) * mix(1.0, 0.45, d * d);
     }
 
     // Stars: one cell in a few holds one, twinkling, fading towards the
@@ -365,19 +368,23 @@ enum MountainsLandscape {
 
         // Mist in front of farther ridges: the sheets of every nearer ridge,
         // whose crest this pixel is above.
+        // The puffs drift about 12 points a second, one noise each way, and
+        // rise a little, so the mist churns rather than slides.
         vec2 puffs = vec2(0.5);
-        if (p.y < footOf(owner + 1.0) + 0.17) {
-            puffs = vec2(vnoise(vec2(p.x * 3.0 + t * 0.6, p.y * 9.0)),
-                         vnoise(vec2(p.x * 5.0 - t * 0.9 + 7.0, p.y * 16.0 + 3.0)));
+        vec2 waves = vec2(0.0);
+        if (p.y < footOf(owner + 1.0) + 0.2) {
+            puffs = vec2(vnoise(vec2(p.x * 3.0 + t * 2.0, p.y * 9.0 - t * 1.2)),
+                         vnoise(vec2(p.x * 5.0 - t * 3.0 + 7.0, p.y * 16.0 + 3.0 - t * 1.5)));
+            waves = vec2(sin(p.x * 4.0 + t * 5.0), sin(p.x * 9.0 - t * 7.0 + 1.3));
         }
         // Over the same colour, the sheets add up to one mix: what each
         // lets through, multiplied. None reaches above the highest sheet.
-        if (p.y < footOf(0.0) + 0.17) {
+        if (p.y < footOf(0.0) + 0.2) {
             float through = 1.0;
             for (int i = 0; i < RIDGES; i++) {
                 float k = float(i);
                 if (k > owner) {
-                    through *= 1.0 - mistIn(k, p, puffs, t) * 0.85;
+                    through *= 1.0 - mistIn(k, p, puffs, waves, t) * 0.85;
                 }
             }
             col = mix(u_mist, col, through);
@@ -390,13 +397,17 @@ enum MountainsLandscape {
         if (u_moon.x < 0.5 && u_sun.w > 0.0) {
             vec2 toSun = p - u_sun.xy;
             float r = length(toSun);
-            if (r < 0.6) {
+            // Skipped where it would not show: far from the sun, and down a
+            // ridge's face past the glow on its crest.
+            if (r < 0.6 && (owner < 0.0 || below < 0.08)) {
                 float past = max(r - u_sun.z, 0.0);
-                float angle = atan(toSun.y, toSun.x);
-                float rays = 0.75 + 0.25 * sin(angle * 9.0 + u_t * 0.6) * sin(angle * 5.0 - u_t * 0.4);
-                float corona = exp(-past / (u_sun.z * 0.4)) * 0.55
-                             + exp(-past / (u_sun.z * 2.2)) * 0.3 * rays
-                             + exp(-r * 5.0) * 0.12;
+                float corona = exp(-r * 5.0) * 0.12;
+                if (past < u_sun.z * 7.0) {
+                    float angle = atan(toSun.y, toSun.x);
+                    float rays = 0.75 + 0.25 * sin(angle * 9.0 + u_t * 0.6) * sin(angle * 5.0 - u_t * 0.4);
+                    corona += exp(-past / (u_sun.z * 0.4)) * 0.55
+                            + exp(-past / (u_sun.z * 2.2)) * 0.3 * rays;
+                }
                 if (owner >= 0.0) {
                     corona *= 0.35 * exp(-below * 60.0);
                 }
