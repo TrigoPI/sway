@@ -269,8 +269,9 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       a `night` factor (0 by day … 1 at night) for the night's life;
       applied about every 30 s of wall time, never per frame, and the rays
       slant with the time of day. The place is `SWAY_LOCATION` or the city
-      typed for the Meadow's weather, else fixed hours: the Ocean never asks
-      Location Services and fetches nothing (`WeatherController.configure`).
+      typed for the Meadow's weather, else fixed hours: the Ocean, like the
+      Mountains, never asks Location Services and fetches nothing
+      (`WeatherController.configure`).
     - `Ocean/OceanKelp.swift` — kelp and sea grass growing from the bottom
       on three layers of depth (a far forest faded behind every fish, a
       middle one among the schools, a few short clumps in front), three
@@ -351,6 +352,36 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       that is most of what the predators cost, about a point on average.
       `SWAY_OCEAN_PREDATOR=shark|barracuda|trevally|any` sends one within
       seconds and the next every few seconds, to check them.
+    - `Mountains/MountainsTheme.swift` + `MountainsLandscape.swift` — a
+      pastel mountain range in a smooth vector style, at the screen's full
+      resolution. Nine ridges, from sharp far peaks (cones with straight
+      sides, joined by a soft maximum) to rolling hills in front, blue to
+      cyan to lilac with distance, strata following each crest, the side
+      facing the sun lighter, mist at their feet and in sheets over the
+      valleys, a streaked sky. One full-screen shader draws it all; the
+      ridges' profiles are worked out once on the CPU into a texture one
+      point a texel, one row a ridge (height in 16 bits over r and g,
+      slope in b, alpha opaque: SpriteKit takes the data as premultiplied),
+      so the shader only reads them. Shader functions get no uniforms:
+      pass them as arguments. The mist and the sky's streaks drift on a
+      slow clock that starts at random and wraps every day. The ridges
+      shift with the mouse by the square of their depth (a parallax,
+      eased; full frame rate only while it moves). It ignores the icons.
+      GPU time at 2880×1800 on an M1: about 3.7 ms a frame (the Water 3.4,
+      the Ocean 3.2, the Meadow 3.0, measured the same way); the sheets of
+      mist are half of it. About 4% of a core at the idle frame rate.
+    - `Mountains/MountainsPalette.swift` — its day and night on the Mac's
+      clock, like the Ocean's: the sun's elevation (`SunClock`) picks the
+      sky, the ridges' three colours, the mist and the stars, looked at
+      every 30 s. The sun rises and sets behind the far peaks; at night
+      the moon crosses the sky showing its phase. The place is the one
+      given for the weather (`WeatherController.configure`), never
+      Location Services.
+    - `Mountains/MountainsBirds.swift`, `MountainsShootingStars.swift` —
+      a small flock crossing the sky by day (smooth silhouettes flapping
+      by swapping textures, never the full frame rate) and a shooting star
+      on clear nights (full rate for under a second).
+      `SWAY_MOUNTAINS_EVENT=birds|shootingStar` sends one at launch.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
