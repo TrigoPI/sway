@@ -129,9 +129,11 @@ enum MountainsLandscape {
     /// ridge. u_top, u_horizon: the sky at the top and at the horizon.
     /// u_glow: the light around the sun (rgb, w its strength). u_far,
     /// u_mid, u_near: the farthest, middle and nearest ridges. u_mist: the
-    /// mist. u_lit: how much the sunny side lightens. u_sun: where the sun
-    /// is (xy, in screen heights), its radius (z) and how much of it shows
-    /// (w).
+    /// mist. u_lit: how much the side facing the light lightens. u_sun:
+    /// where the sun or the moon is (xy, in screen heights), its radius (z)
+    /// and how much of it shows (w). u_moon: 1 for the moon (x), its phase
+    /// as the cosine of its angle (y) and which side is lit (z). u_orb: its
+    /// colour. u_stars: how many stars show, 0 … 1.
     static let source = """
     #define RIDGES 9
     #define MARGIN 80.0
@@ -207,27 +209,53 @@ enum MountainsLandscape {
         return sheet * (0.15 + 0.85 * smoothstep(0.25, 0.8, puff)) * mix(1.0, 0.45, d * d);
     }
 
+    // Stars: one cell in a few holds one, twinkling, fading towards the
+    // horizon.
+    float starsAt(vec2 p, float t) {
+        vec2 grid = p * 160.0;
+        vec2 cell = floor(grid);
+        float h = hash2(cell);
+        float star = 0.0;
+        if (h > 0.975) {
+            vec2 at = vec2(hash2(cell + 7.1), hash2(cell + 3.3)) * 0.6 + 0.2;
+            float size = 0.06 + 0.08 * hash2(cell + 1.9);
+            float twinkle = 0.65 + 0.35 * sin(t * 60.0 + h * 400.0);
+            star = smoothstep(size, size * 0.3, length(grid - cell - at)) * twinkle;
+        }
+        return star * smoothstep(0.45, 0.7, p.y);
+    }
+
     // The sky (SpriteKit hands uniforms to main only, so they come as
-    // arguments): top and horizon colours, the glow and the sun as the
-    // uniforms of the same names.
-    vec3 sky(vec2 p, float t, vec3 top, vec3 horizon, vec4 glowColor, vec4 sun) {
+    // arguments, named after them).
+    vec3 sky(vec2 p, float t, vec3 top, vec3 horizon, vec4 glowColor, vec4 sun, vec4 moon, vec3 orb, float stars) {
         float y = p.y;
         vec3 c = mix(horizon, top, smoothstep(0.38, 1.0, y));
         // Long thin streaks of cloud, drifting slowly.
         if (y > 0.42) {
             float streak = vnoise(vec2(p.x * 1.4 - t * 0.25, y * 22.0))
                          * vnoise(vec2(p.x * 0.5 + t * 0.1, y * 7.0 + 3.0));
-            c += (glowColor.rgb * 0.5 + 0.12) * smoothstep(0.25, 0.75, streak) * 0.22 * smoothstep(0.42, 0.62, y);
+            // Lighter than the sky around them, by a share of it: faint at night.
+            c += (c * 0.55 + glowColor.rgb * glowColor.w * 0.3) * smoothstep(0.25, 0.75, streak) * 0.22 * smoothstep(0.42, 0.62, y);
         }
         // The light around the sun, wider along the horizon.
         vec2 toSun = p - sun.xy;
         float glow = exp(-length(toSun * vec2(0.55, 1.6)) * 3.2);
         c += glowColor.rgb * glowColor.w * glow;
-        // The sun: a disc with an edge a pixel wide, warmer at its foot.
+        if (stars > 0.0) {
+            c += vec3(0.9, 0.92, 1.0) * starsAt(p, t) * stars * (1.0 - glow);
+        }
+        // The sun or the moon: a disc with an edge a pixel wide. The sun is
+        // warmer at its foot; the moon shows its phase, its dark part faint.
         float edge = max(fwidth(length(toSun)), 0.0008);
         float disc = smoothstep(sun.z + edge, sun.z - edge, length(toSun));
-        vec3 sunColor = mix(vec3(1.0, 0.86, 0.78), vec3(1.0, 0.97, 0.90), smoothstep(-sun.z, sun.z, toSun.y));
-        c = mix(c, sunColor, disc * sun.w);
+        vec3 face = orb * mix(0.9, 1.05, smoothstep(-sun.z, sun.z, toSun.y));
+        if (moon.x > 0.5) {
+            vec2 q = toSun / sun.z;
+            float across = sqrt(max(1.0 - q.y * q.y, 0.0));
+            float lit = smoothstep(-0.06, 0.06, q.x * moon.z - moon.y * across);
+            face = mix(c + orb * 0.06, orb, lit);
+        }
+        c = mix(c, face, disc * sun.w);
         return c;
     }
 
@@ -261,7 +289,7 @@ enum MountainsLandscape {
 
         vec3 col;
         if (owner < 0.0) {
-            col = sky(p, t, u_top, u_horizon, u_glow, u_sun);
+            col = sky(p, t, u_top, u_horizon, u_glow, u_sun, u_moon, u_orb, u_stars);
         } else {
             float d = depthOf(owner);
             // The side facing the sun is lighter, the other darker: the

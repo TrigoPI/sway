@@ -3,14 +3,17 @@ import SpriteKit
 import simd
 
 /// A pastel mountain range at the screen's full resolution: ridges fading
-/// into the distance, mist lying in the valleys, a streaked sky and a low
-/// sun. It ignores the desktop icons.
+/// into the distance, mist lying in the valleys, a streaked sky, and the
+/// sun or the moon. It ignores the desktop icons.
 ///
 /// One full-screen sprite draws it all with a fragment shader
 /// (`MountainsLandscape`); the CPU only hands it uniforms. The mist and
-/// the sky's streaks drift on a slow clock.
-final class MountainsTheme: Theme {
-    let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
+/// the sky's streaks drift on a slow clock. The light follows the Mac's
+/// clock like the Ocean's (`SunClock`, `MountainsPalette`): the real sun
+/// at the place given for the weather, else fixed hours; never Location
+/// Services.
+package final class MountainsTheme: Theme {
+    package let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
 
     enum Tuning {
         /// The drift's pace: shader time per second.
@@ -18,42 +21,150 @@ final class MountainsTheme: Theme {
         /// The clock starts over after this many seconds (a day), before
         /// the shader's float time loses the precision its noise needs.
         static let clockWrap: Double = 86_400
+        /// Seconds of the sun's clock between two looks at it.
+        static let paletteInterval: Double = 30
+        static let shortestPaletteInterval: Double = 0.25
+        /// A change smaller than this (in a channel, 0…1) is not written.
+        static let paletteThreshold: Float = 0.5 / 255
+        /// The sun's and the moon's radius, in screen heights.
+        static let sunRadius: Float = 0.034
+        static let moonRadius: Float = 0.026
+        /// Where they rise and set across the screen, as shares of its width.
+        static let left: Float = 0.12
+        static let right: Float = 0.88
+        /// The height of the horizon behind the far peaks, in screen heights,
+        /// and how far above it the sun stands per degree.
+        static let horizon: Float = 0.42
+        static let perDegree: Float = 0.009
+        /// The moon's highest point above the horizon, in screen heights.
+        static let moonArc: Float = 0.38
+        static let sunLow = SIMD3<Float>(1.0, 0.84, 0.74)
+        static let sunHigh = SIMD3<Float>(1.0, 0.98, 0.92)
+        static let moon = SIMD3<Float>(0.95, 0.93, 0.86)
     }
+
+    /// Where the sun is; set its coordinate for the real sun there.
+    package var clock = SunClock()
 
     private var size: CGSize = .zero
     /// Starts somewhere else each time, so each launch shows other mist.
-    private var clock = Double.random(in: 0..<3_600)
+    private var drift = Double.random(in: 0..<3_600)
+    private var palette: MountainsPalette?
+    private var orb: (sun: SIMD4<Float>, moon: SIMD4<Float>, color: SIMD3<Float>)?
+    private var nextPaletteCheck: CGFloat?
+
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private let lookUniform = SKUniform(name: "u_look", vectorFloat2: vector_float2(0, 0))
+    private let topUniform = SKUniform(name: "u_top", vectorFloat3: .zero)
+    private let horizonUniform = SKUniform(name: "u_horizon", vectorFloat3: .zero)
+    private let glowUniform = SKUniform(name: "u_glow", vectorFloat4: .zero)
+    private let farUniform = SKUniform(name: "u_far", vectorFloat3: .zero)
+    private let midUniform = SKUniform(name: "u_mid", vectorFloat3: .zero)
+    private let nearUniform = SKUniform(name: "u_near", vectorFloat3: .zero)
+    private let mistUniform = SKUniform(name: "u_mist", vectorFloat3: .zero)
+    private let litUniform = SKUniform(name: "u_lit", float: 0)
+    private let starsUniform = SKUniform(name: "u_stars", float: 0)
+    private let sunUniform = SKUniform(name: "u_sun", vectorFloat4: .zero)
+    private let moonUniform = SKUniform(name: "u_moon", vectorFloat4: .zero)
+    private let orbUniform = SKUniform(name: "u_orb", vectorFloat3: .zero)
 
-    func build(in scene: SKScene) {
+    package init() {}
+
+    package func build(in scene: SKScene) {
         size = scene.size
-        let aspect = Float(size.width / max(size.height, 1))
         let land = SKSpriteNode(texture: MountainsLandscape.profiles(size: size), size: size)
         land.anchorPoint = .zero
         land.position = .zero
         land.zPosition = -1
         land.shader = SKShader(source: MountainsLandscape.source, uniforms: [
             SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
-            timeUniform,
-            lookUniform,
-            SKUniform(name: "u_top", vectorFloat3: SIMD3(0.62, 0.70, 0.80)),
-            SKUniform(name: "u_horizon", vectorFloat3: SIMD3(0.93, 0.70, 0.82)),
-            SKUniform(name: "u_glow", vectorFloat4: SIMD4(1.0, 0.62, 0.80, 0.55)),
-            SKUniform(name: "u_far", vectorFloat3: SIMD3(0.68, 0.60, 0.84)),
-            SKUniform(name: "u_mid", vectorFloat3: SIMD3(0.36, 0.62, 0.84)),
-            SKUniform(name: "u_near", vectorFloat3: SIMD3(0.05, 0.25, 0.52)),
-            SKUniform(name: "u_mist", vectorFloat3: SIMD3(0.80, 0.93, 0.98)),
-            SKUniform(name: "u_lit", float: 0.22),
-            SKUniform(name: "u_sun", vectorFloat4: SIMD4(aspect * 0.54, 0.6, 0.034, 1)),
+            timeUniform, lookUniform, topUniform, horizonUniform, glowUniform,
+            farUniform, midUniform, nearUniform, mistUniform, litUniform, starsUniform,
+            sunUniform, moonUniform, orbUniform,
         ])
         scene.addChild(land)
+        lookAtTheSun()
     }
 
-    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+    package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
         // The mist drifts far too slowly to need the full frame rate.
-        clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
-        timeUniform.floatValue = Float(clock * Tuning.driftSpeed)
+        drift = (drift + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
+        timeUniform.floatValue = Float(drift * Tuning.driftSpeed)
+        followTheSun(time: time)
         return false
     }
+
+    // MARK: - Time of day
+
+    /// Looks at the sun every `paletteInterval` of the clock; never asks for
+    /// the full frame rate, the light changes far too slowly.
+    private func followTheSun(time: CGFloat) {
+        guard let next = nextPaletteCheck else {
+            nextPaletteCheck = time + CGFloat(Self.paletteWait)
+            return
+        }
+        guard time >= next else { return }
+        nextPaletteCheck = time + CGFloat(Self.paletteWait)
+        lookAtTheSun()
+    }
+
+    /// Works out the light and the sun or the moon for now, and writes what
+    /// changed enough to show.
+    private func lookAtTheSun() {
+        let date = clock.now()
+        let sun = clock.sun(at: date)
+        let new = MountainsPalette.at(elevation: sun.elevation)
+        if palette.map({ new.differs(from: $0, by: Tuning.paletteThreshold) }) ?? true {
+            palette = new
+            topUniform.vectorFloat3Value = new.top
+            horizonUniform.vectorFloat3Value = new.horizon
+            glowUniform.vectorFloat4Value = new.glow
+            farUniform.vectorFloat3Value = new.far
+            midUniform.vectorFloat3Value = new.middle
+            nearUniform.vectorFloat3Value = new.near
+            mistUniform.vectorFloat3Value = new.mist
+            litUniform.floatValue = new.lit
+            starsUniform.floatValue = new.stars
+        }
+        let newOrb = Self.orb(sun, date: date, aspect: Float(size.width / max(size.height, 1)))
+        if let orb, simd_reduce_max(simd_abs(orb.sun - newOrb.sun)) < 0.0002,
+           simd_reduce_max(simd_abs(orb.moon - newOrb.moon)) < 0.002,
+           simd_reduce_max(simd_abs(orb.color - newOrb.color)) < Tuning.paletteThreshold {
+            return
+        }
+        orb = newOrb
+        sunUniform.vectorFloat4Value = newOrb.sun
+        moonUniform.vectorFloat4Value = newOrb.moon
+        orbUniform.vectorFloat3Value = newOrb.color
+    }
+
+    /// The sun while it is up, otherwise the moon: where it stands (in
+    /// screen heights), its radius and whether it shows; for the moon, its
+    /// phase; its colour.
+    static func orb(_ sun: SunClock.Sun, date: Date, aspect: Float)
+        -> (sun: SIMD4<Float>, moon: SIMD4<Float>, color: SIMD3<Float>) {
+        if let progress = sun.dayProgress {
+            // Low on the horizon behind the far peaks, higher with the sun.
+            let x = aspect * (Tuning.left + (Tuning.right - Tuning.left) * Float(progress))
+            let y = Tuning.horizon + Float(sun.elevation) * Tuning.perDegree
+            let warmth = min(max(Float(sun.elevation) / 20, 0), 1)
+            let color = simd_mix(Tuning.sunLow, Tuning.sunHigh, SIMD3(repeating: warmth * warmth * (3 - 2 * warmth)))
+            return (SIMD4(x, y, Tuning.sunRadius, 1), .zero, color)
+        }
+        let progress = Float(sun.nightProgress ?? 0)
+        let x = aspect * (Tuning.left + (Tuning.right - Tuning.left) * progress)
+        let y = Tuning.horizon - 0.04 + Tuning.moonArc * sin(progress * .pi)
+        let phase = SunClock.moonPhase(at: date)
+        let angle = Float(phase * 2 * .pi)
+        // Hidden near the new moon, when it would be a black disc.
+        let shows: Float = (1 - cos(angle)) / 2 > 0.03 ? 1 : 0
+        return (SIMD4(x, y, Tuning.moonRadius, shows), SIMD4(1, cos(angle), phase < 0.5 ? 1 : -1, 0), Tuning.moon)
+    }
+
+    /// Real seconds between two looks at the sun: `paletteInterval` of the
+    /// clock, however fast it runs.
+    private static let paletteWait: Double = {
+        let speed = SunClock.Override.launch.speed ?? 1
+        return max(Tuning.paletteInterval / speed, Tuning.shortestPaletteInterval)
+    }()
 }
