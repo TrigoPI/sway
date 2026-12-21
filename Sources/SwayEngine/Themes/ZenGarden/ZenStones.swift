@@ -22,7 +22,7 @@ enum ZenStones {
     }
 
     /// The distances the field holds, in points. Must match `LOW` and `HIGH`.
-    static let range: ClosedRange<CGFloat> = -30...130
+    static let range: ClosedRange<CGFloat> = -30...90
 
     /// A stone: a rounded rectangle, its corners as round as its narrow side allows.
     struct Stone: Equatable {
