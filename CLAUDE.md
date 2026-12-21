@@ -131,6 +131,9 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       the effect's frame still: when that frame changes, SpriteKit makes its
       render again, which costs several points of CPU. Call `refresh()` each
       frame. Used by Pond and Ocean.
+    - `SmoothShootingStars.swift` — smooth shooting stars (a streak drawn once,
+      added to the sky), now and then as `welcome` allows; full frame rate
+      while one is out. Used by Mountains and Aurora.
     - `SunClock.swift` — where the sun stands at a moment: real with a
       coordinate, from fixed sunrise/sunset hours without; reads the wall
       clock unless `SWAY_TIME` / `SWAY_TIME_SPEED` override it. Used by
@@ -387,10 +390,11 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       the moon crosses the sky showing its phase. The place is the one
       given for the weather (`WeatherController.configure`), never
       Location Services.
-    - `Mountains/MountainsBirds.swift`, `MountainsShootingStars.swift` —
+    - `Mountains/MountainsBirds.swift`, `Shared/SmoothShootingStars.swift` —
       a small flock crossing the sky by day (smooth silhouettes flapping
       by swapping textures, never the full frame rate) and a shooting star
-      on clear nights (full rate for under a second).
+      on clear nights (a smooth streak shared with the Aurora, full rate
+      for under a second).
       `SWAY_MOUNTAINS_EVENT=birds|shootingStar` sends one at launch.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming

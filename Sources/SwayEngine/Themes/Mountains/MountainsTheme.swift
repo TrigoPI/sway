@@ -13,7 +13,7 @@ import simd
 /// at the place given for the weather, else fixed hours; never Location
 /// Services. The ridges shift a little with the mouse, the nearer the more.
 /// Now and then a flock of birds crosses the sky by day
-/// (`MountainsBirds`), a shooting star at night (`MountainsShootingStars`);
+/// (`MountainsBirds`), a shooting star at night (`SmoothShootingStars`);
 /// `SWAY_MOUNTAINS_EVENT=birds|shootingStar` sends one at launch.
 package final class MountainsTheme: Theme {
     package let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
@@ -74,7 +74,7 @@ package final class MountainsTheme: Theme {
     private var look = CGVector.zero
     private var lookWritten = CGVector.zero
     private let birds = MountainsBirds()
-    private let shootingStars = MountainsShootingStars()
+    private let shootingStars = SmoothShootingStars(seed: 0x5_7A26 ^ MountainsTheme.eventSeed)
 
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private let lookUniform = SKUniform(name: "u_look", vectorFloat2: vector_float2(0, 0))
