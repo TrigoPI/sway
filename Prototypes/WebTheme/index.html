@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Dots (web)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d17; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// The native Dots theme redone as a web theme, to compare their cost (#43).
+const T = {
+  spacing: 22, dotSize: 3, spring: 14, damping: 5,
+  mouseRadius: 150, mouseStrength: 4200,
+  obstacleMargin: 26, obstacleStrength: 3000,
+  swayAmplitude: 5, activeSpeed: 20,
+};
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = 0, H = 0, dots = [];
+
+function layout() {
+  const scale = devicePixelRatio;
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * scale; canvas.height = H * scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  dots = [];
+  for (let y = T.spacing / 2; y < H + T.spacing; y += T.spacing)
+    for (let x = T.spacing / 2; x < W + T.spacing; x += T.spacing) {
+      // Same gradient idea as the native theme: blue to violet across the screen.
+      const u = x / W, v = y / H;
+      const r = Math.round(90 + 120 * u), g = Math.round(140 + 60 * (1 - v)), b = 255;
+      dots.push({ hx: x, hy: y, x, y, vx: 0, vy: 0, r, g, b });
+    }
+}
+layout();
+addEventListener('resize', layout);
+
+let fields = [], mouse = null;
+sway.on('icons', rects => {
+  fields = rects.map(r => {
+    const m = T.obstacleMargin;
+    return { cx: r.x + r.w / 2, cy: r.y + r.h / 2, radius: Math.max(r.w + 2 * m, r.h + 2 * m) * 0.75 };
+  });
+});
+sway.on('pointer', p => { mouse = p; });
+
+function push(sx, sy, px, py, radius, strength, f) {
+  const dx = px - sx, dy = py - sy;
+  const d = Math.max(Math.hypot(dx, dy), 0.001);
+  if (d >= radius) return;
+  const k = 1 - d / radius, m = strength * k * k;
+  f.x += dx / d * m; f.y += dy / d * m;
+}
+
+sway.loop((dt, t) => {
+  let active = false;
+  const decay = Math.exp(-T.damping * dt);
+  const f = { x: 0, y: 0 };
+  ctx.fillStyle = '#0a0d17';
+  ctx.fillRect(0, 0, W, H);
+  for (const p of dots) {
+    const tx = p.hx + Math.sin(t * 0.6 + p.hx * 0.008 + p.hy * 0.004) * T.swayAmplitude;
+    const ty = p.hy + Math.cos(t * 0.5 + p.hy * 0.01) * T.swayAmplitude * 0.7;
+    f.x = (tx - p.x) * T.spring; f.y = (ty - p.y) * T.spring;
+    if (mouse) push(mouse.x, mouse.y, p.x, p.y, T.mouseRadius, T.mouseStrength, f);
+    for (const o of fields)
+      if (Math.abs(p.x - o.cx) < o.radius && Math.abs(p.y - o.cy) < o.radius)
+        push(o.cx, o.cy, p.x, p.y, o.radius, T.obstacleStrength, f);
+    p.vx = (p.vx + f.x * dt) * decay; p.vy = (p.vy + f.y * dt) * decay;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (Math.hypot(p.vx, p.vy) > T.activeSpeed) active = true;
+    const disp = Math.hypot(p.x - tx, p.y - ty);
+    const e = disp < 1 ? 0 : Math.min(disp / 40, 1);
+    const size = T.dotSize * (1 + e * 0.6);
+    ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${0.3 + e * 0.7})`;
+    ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+  }
+  return active;
+}, { idleFps: 20 });
+</script>
+</body>
+</html>
