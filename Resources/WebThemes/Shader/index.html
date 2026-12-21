@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shader</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #062a3a; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// A starting point for a theme drawn by one fragment shader: light playing
+// on water, a glow around each desktop icon, ripples behind the mouse, and
+// darker water at night. The CPU only passes a few uniforms each frame, the
+// cheapest way to animate a theme. Edit the shader in `fragment` below,
+// then choose Aesthetic > Reload Themes in Sway's menu. THEMES.md explains
+// the bridge (`sway.on`, `sway.loop`).
+
+const MAX_ICONS = 32;
+const MAX_RIPPLES = 10;
+
+const fragment = `#version 300 es
+precision highp float;
+
+uniform vec2 u_size;                       // the screen, in points
+uniform float u_scale;                     // device pixels per point
+uniform float u_time;                      // seconds
+uniform float u_daylight;                  // 0 night … 1 day, from the sun
+uniform int u_iconCount;
+uniform vec4 u_icons[${MAX_ICONS}];        // x, y, width, height in points, from the top left
+uniform vec4 u_ripples[${MAX_RIPPLES}];    // x, y, age in seconds, strength (0 = unused)
+out vec4 color;
+
+// A net of light, as on the floor of shallow water.
+float caustic(vec2 p, float t) {
+  vec2 i = p;
+  float c = 1.0;
+  for (int n = 0; n < 4; n++) {
+    float k = t * (1.0 - 3.5 / float(n + 1));
+    i = p + vec2(cos(k - i.x) + sin(k + i.y), sin(k - i.y) + cos(k + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + k) / 0.005), p.y / (cos(i.y + k) / 0.005)));
+  }
+  c = 1.17 - pow(c / 4.0, 1.4);
+  return pow(abs(c), 8.0);
+}
+
+void main() {
+  // This pixel in points, from the top left, like the icons and the mouse.
+  vec2 point = vec2(gl_FragCoord.x, u_size.y * u_scale - gl_FragCoord.y) / u_scale;
+  vec2 uv = point / 220.0;
+
+  // Each ripple is a ring growing from where the mouse passed, bending the light.
+  for (int r = 0; r < ${MAX_RIPPLES}; r++) {
+    vec4 ripple = u_ripples[r];
+    if (ripple.w <= 0.0) continue;
+    vec2 away = point - ripple.xy;
+    float ring = exp(-pow((length(away) - ripple.z * 260.0) / 24.0, 2.0)) * exp(-ripple.z * 2.0);
+    uv += normalize(away + 0.001) * ring * ripple.w * 0.08;
+  }
+
+  vec3 deep = vec3(0.02, 0.17, 0.25);
+  vec3 shallow = vec3(0.05, 0.42, 0.52);
+  vec3 water = mix(deep, shallow, point.y / u_size.y * 0.6 + 0.2);
+  vec3 light = vec3(0.55, 0.85, 0.9) * caustic(uv * 6.2831, u_time * 0.35) * 0.55;
+  vec3 result = water + light;
+
+  // A soft warm light around each icon, fading with the distance to its box.
+  for (int i = 0; i < ${MAX_ICONS}; i++) {
+    if (i >= u_iconCount) break;
+    vec4 icon = u_icons[i];
+    vec2 q = abs(point - (icon.xy + icon.zw * 0.5)) - icon.zw * 0.5;
+    float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    result += vec3(0.9, 0.8, 0.5) * exp(-max(distance, 0.0) / 30.0) * 0.12;
+  }
+
+  // Night: darker and bluer.
+  result *= mix(vec3(0.25, 0.3, 0.5), vec3(1.0), u_daylight);
+  color = vec4(result, 1.0);
+}`;
+
+// --- Setting up WebGL: a triangle that covers the screen. ---
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  // A mistake in the shader shows in Sway's log: log stream --predicate 'process == "Sway"'
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+const program = gl.createProgram();
+gl.attachShader(program, compile(gl.VERTEX_SHADER,
+  '#version 300 es\nin vec2 a_pos;\nvoid main() { gl_Position = vec4(a_pos, 0.0, 1.0); }'));
+gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+gl.linkProgram(program);
+gl.useProgram(program);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const position = gl.getAttribLocation(program, 'a_pos');
+gl.enableVertexAttribArray(position);
+gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+const uniform = name => gl.getUniformLocation(program, name);
+
+function layout() {
+  canvas.width = innerWidth * devicePixelRatio;
+  canvas.height = innerHeight * devicePixelRatio;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniform2f(uniform('u_size'), innerWidth, innerHeight);
+  gl.uniform1f(uniform('u_scale'), devicePixelRatio);
+}
+layout();
+addEventListener('resize', layout);
+gl.uniform1f(uniform('u_daylight'), 1);
+
+// --- What Sway sends. ---
+
+// The desktop icons, whenever they move.
+sway.on('icons', icons => {
+  const data = new Float32Array(MAX_ICONS * 4);
+  icons.slice(0, MAX_ICONS).forEach((icon, i) => data.set([icon.x, icon.y, icon.w, icon.h], i * 4));
+  gl.uniform4fv(uniform('u_icons'), data);
+  gl.uniform1i(uniform('u_iconCount'), Math.min(icons.length, MAX_ICONS));
+});
+
+// The sun, every 30 s: full daylight above 6°, night below -6°.
+sway.on('sun', sun => {
+  const daylight = Math.min(Math.max((sun.elevation + 6) / 12, 0), 1);
+  gl.uniform1f(uniform('u_daylight'), daylight);
+});
+
+// The mouse (null when it is on another screen): a ripple every 40 points it travels.
+const ripples = [];
+let lastRipple = null;
+sway.on('pointer', pointer => {
+  if (!pointer) { lastRipple = null; return; }
+  if (!lastRipple || Math.hypot(pointer.x - lastRipple.x, pointer.y - lastRipple.y) > 40) {
+    ripples.push({ x: pointer.x, y: pointer.y, age: 0 });
+    if (ripples.length > MAX_RIPPLES) ripples.shift();
+    lastRipple = pointer;
+  }
+});
+
+// --- Each frame. ---
+
+const rippleData = new Float32Array(MAX_RIPPLES * 4);
+sway.loop((dt, time) => {
+  for (const ripple of ripples) ripple.age += dt;
+  while (ripples.length && ripples[0].age > 2.5) ripples.shift();
+  rippleData.fill(0);
+  ripples.forEach((ripple, i) => rippleData.set([ripple.x, ripple.y, ripple.age, 1], i * 4));
+  gl.uniform4fv(uniform('u_ripples'), rippleData);
+  gl.uniform1f(uniform('u_time'), time);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  // True while ripples spread: then the loop runs at its active rate (30 fps).
+  // False lets it drop to idleFps, enough for the slow light.
+  return ripples.length > 0;
+}, { idleFps: 20 });
+</script>
+</body>
+</html>

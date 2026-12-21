@@ -10,6 +10,12 @@ your desktop icons. Sway runs from the menu bar; pick its look under
 - **Water** — a clear tropical lagoon with drifting caustics; the mouse leaves ripples
   that echo off your icons.
 
+Or make your own: a theme can be a web page (WebGL, canvas, CSS…) that
+knows where your icons and your mouse are. Sway comes with three to start
+from (a picture of your own, a shader, the dots), lists them under
+**Aesthetic**, and installs shared ones from `.sway` files. See
+[THEMES.md](THEMES.md).
+
 Requires macOS 14 or later, on Apple silicon or Intel.
 
 ## Install
