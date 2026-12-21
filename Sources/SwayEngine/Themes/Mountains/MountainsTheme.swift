@@ -7,11 +7,22 @@ import simd
 /// sun. It ignores the desktop icons.
 ///
 /// One full-screen sprite draws it all with a fragment shader
-/// (`MountainsLandscape`); the CPU only hands it uniforms.
+/// (`MountainsLandscape`); the CPU only hands it uniforms. The mist and
+/// the sky's streaks drift on a slow clock.
 final class MountainsTheme: Theme {
     let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
 
+    enum Tuning {
+        /// The drift's pace: shader time per second.
+        static let driftSpeed: Double = 0.02
+        /// The clock starts over after this many seconds (a day), before
+        /// the shader's float time loses the precision its noise needs.
+        static let clockWrap: Double = 86_400
+    }
+
     private var size: CGSize = .zero
+    /// Starts somewhere else each time, so each launch shows other mist.
+    private var clock = Double.random(in: 0..<3_600)
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private let lookUniform = SKUniform(name: "u_look", vectorFloat2: vector_float2(0, 0))
 
@@ -40,6 +51,9 @@ final class MountainsTheme: Theme {
     }
 
     func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
-        false
+        // The mist drifts far too slowly to need the full frame rate.
+        clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
+        timeUniform.floatValue = Float(clock * Tuning.driftSpeed)
+        return false
     }
 }

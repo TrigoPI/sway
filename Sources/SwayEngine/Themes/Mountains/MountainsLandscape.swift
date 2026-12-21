@@ -195,15 +195,16 @@ enum MountainsLandscape {
     // at a fixed height above its foot, thinning upwards, in puffs. The
     // puffs come from two noises read once a pixel (puffs), each sheet
     // mixing them its own way: a noise a sheet would cost twice the GPU.
-    float mistIn(float k, vec2 p, vec2 puffs) {
+    float mistIn(float k, vec2 p, vec2 puffs, float t) {
         float d = depthOf(k);
         float base = footOf(k);
-        float top = base + mix(0.10, 0.16, d);
+        // Each sheet rises and sinks a little, slowly, out of step.
+        float top = base + mix(0.10, 0.16, d) + 0.015 * sin(t * 0.8 + k * 1.7);
         // Linear ramps, squared: smoothsteps here cost a tenth of the frame.
         float sheet = clamp((top - p.y) / 0.07, 0.0, 1.0) * clamp((p.y - base + 0.02) / 0.07, 0.0, 1.0);
         sheet *= sheet;
         float puff = mix(puffs.x, puffs.y, fract(k * 0.618));
-        return sheet * (0.35 + 0.45 * puff) * mix(1.0, 0.45, d * d);
+        return sheet * (0.15 + 0.85 * smoothstep(0.25, 0.8, puff)) * mix(1.0, 0.45, d * d);
     }
 
     // The sky (SpriteKit hands uniforms to main only, so they come as
@@ -297,7 +298,7 @@ enum MountainsLandscape {
             for (int i = 0; i < RIDGES; i++) {
                 float k = float(i);
                 if (k > owner) {
-                    through *= 1.0 - mistIn(k, p, puffs) * 0.85;
+                    through *= 1.0 - mistIn(k, p, puffs, t) * 0.85;
                 }
             }
             col = mix(u_mist, col, through);
