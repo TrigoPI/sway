@@ -30,8 +30,8 @@ final class DesktopWindow: NSWindow {
         skView.ignoresSiblingOrder = true
         let screenFrame = screen.frame
         scene.pointer = { Self.mouseLocation(on: screenFrame) }
-        if let page = WebWallpaperView.pageURL {
-            let web = WebWallpaperView(screen: screen, page: page)
+        if let page = WebWallpaperView.pageOverride {
+            let web = WebWallpaperView(screen: screen, page: page, clock: SunClock())
             webView = web
             contentView = web
         } else {

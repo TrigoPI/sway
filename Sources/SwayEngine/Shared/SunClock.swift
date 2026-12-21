@@ -25,15 +25,15 @@ package struct SunClock {
         }
     }
 
-    struct Sun: Equatable {
+    package struct Sun: Equatable {
         /// Degrees above the horizon; negative below it.
-        var elevation: Double
+        package var elevation: Double
         /// From sunrise (0) to sunset (1) while the sun is up, nil otherwise.
-        var dayProgress: Double?
+        package var dayProgress: Double?
         /// From sunset (0) to the next sunrise (1) while it is down, nil otherwise.
-        var nightProgress: Double?
+        package var nightProgress: Double?
         /// Whether the sun is on its way up (from its lowest to its highest).
-        var isRising: Bool
+        package var isRising: Bool
     }
 
     enum Tuning {
@@ -52,11 +52,15 @@ package struct SunClock {
     package var coordinate: Coordinate?
     var calendar: Calendar = .current
 
+    package init(coordinate: Coordinate? = nil) {
+        self.coordinate = coordinate
+    }
+
     /// What the clock reads now: the wall clock, or the time `SWAY_TIME`
     /// and `SWAY_TIME_SPEED` set.
-    func now() -> Date { Override.launch.date(from: Date(), calendar: calendar) }
+    package func now() -> Date { Override.launch.date(from: Date(), calendar: calendar) }
 
-    func sun(at date: Date) -> Sun {
+    package func sun(at date: Date) -> Sun {
         if let coordinate {
             return Self.realSun(at: date, coordinate: coordinate)
         }
@@ -75,7 +79,7 @@ package struct SunClock {
     /// The moon's phase at `date`: 0 at new moon, 0.5 full, waxing below 0.5,
     /// waning above. The mean month from a known new moon: within a day of
     /// the real phase, plenty for a picture.
-    static func moonPhase(at date: Date) -> Double {
+    package static func moonPhase(at date: Date) -> Double {
         let days = date.timeIntervalSince(Moon.newMoon) / 86400
         let phase = (days / Moon.month).truncatingRemainder(dividingBy: 1)
         return phase < 0 ? phase + 1 : phase

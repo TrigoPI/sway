@@ -115,13 +115,18 @@ final class WeatherController {
         }
     }
 
+    /// Where a theme that follows the sun without the weather (the Ocean,
+    /// web themes) sees it: only a place already given, so it never asks
+    /// Location Services and fetches nothing.
+    var givenCoordinate: SunClock.Coordinate? {
+        Self.launchCoordinate ?? place?.coordinate
+    }
+
     /// Hands a theme the weather and the coordinate, if it follows them.
     /// Call it before the theme is built, so they show at once.
     func configure(_ theme: Theme) {
-        // The Ocean follows the sun too, but never asks Location Services
-        // and fetches nothing: only a place already given says where.
         if let ocean = theme as? OceanTheme {
-            ocean.clock.coordinate = Self.launchCoordinate ?? place?.coordinate
+            ocean.clock.coordinate = givenCoordinate
         }
         guard let meadow = theme as? MeadowTheme else { return }
         meadow.weather = weather
