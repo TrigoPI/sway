@@ -396,6 +396,24 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       on clear nights (a smooth streak shared with the Aurora, full rate
       for under a second).
       `SWAY_MOUNTAINS_EVENT=birds|shootingStar` sends one at launch.
+    - `Aurora/AuroraTheme.swift` + `AuroraSky.swift` — northern lights over
+      a lake at night, in a smooth vector style at the screen's full
+      resolution; always night, it ignores the icons. One full-screen
+      shader draws it all: three curtains of aurora (a wavy lower edge,
+      light rising from it in rays, green turning violet up high, each out
+      over parts of the sky only), stars and a faint Milky Way, low hills
+      and a shore of firs (antialiased), and below the waterline the same
+      scene mirrored, broken by small waves and by the mouse's rings (up
+      to six, `u_r0`…, passed as uniforms; full frame rate while one
+      spreads). It moves on a clock that starts at random and wraps every
+      day, at the idle frame rate. Shooting stars come from
+      `SmoothShootingStars`; `SWAY_AURORA_EVENT=shootingStar` sends one at
+      launch. The curtains and the firs are functions called once each,
+      not loops: the loops cost about 3 ms more a frame; and the lake's
+      work is skipped above the waterline, the firs' above the tallest.
+      GPU time at 2880×1800 on an M1: about 6 ms a frame (5.9–7.9 with
+      the aurora drawn, the Mountains 4.9 in the same session); about 4%
+      of a core at the idle frame rate.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second

@@ -11,6 +11,8 @@ your desktop icons. Sway runs from the menu bar; pick its look under
   that echo off your icons.
 - **Mountains** — a pastel mountain range with mist drifting in its valleys,
   under the sky of your time of day; it shifts gently with the mouse.
+- **Aurora** — northern lights waving over a still lake at night; the mouse
+  leaves rings on the water.
 
 Or make your own: a theme can be a web page (WebGL, canvas, CSS…) that
 knows where your icons and your mouse are. Sway comes with three to start
