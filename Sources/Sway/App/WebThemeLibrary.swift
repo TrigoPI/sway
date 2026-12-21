@@ -69,18 +69,26 @@ enum WebThemeLibrary {
 
     /// Copies the themes bundled with the app (`Resources/WebThemes`) into
     /// the themes folder, each once: one the user deleted stays deleted, and
-    /// one they edited is never overwritten.
+    /// one they edited is never overwritten. Loose files (the guide,
+    /// `THEMES.md`) are copied again each launch, so they stay current.
     static func installTemplates() {
+        let manager = FileManager.default
         guard let bundled = Bundle.main.url(forResource: "WebThemes", withExtension: nil),
-              let templates = try? FileManager.default.contentsOfDirectory(
-                at: bundled, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+              let entries = try? manager.contentsOfDirectory(
+                at: bundled, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
               ) else { return }
         ensureFolder()
+        let isFolder = { (url: URL) in (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        for file in entries where !isFolder(file) {
+            let destination = folder.appendingPathComponent(file.lastPathComponent)
+            try? manager.removeItem(at: destination)
+            try? manager.copyItem(at: file, to: destination)
+        }
         var installed = Set(UserDefaults.standard.stringArray(forKey: installedTemplatesKey) ?? [])
-        for template in templates where !installed.contains(template.lastPathComponent) {
+        for template in entries where isFolder(template) && !installed.contains(template.lastPathComponent) {
             let destination = folder.appendingPathComponent(template.lastPathComponent, isDirectory: true)
-            if !FileManager.default.fileExists(atPath: destination.path) {
-                try? FileManager.default.copyItem(at: template, to: destination)
+            if !manager.fileExists(atPath: destination.path) {
+                try? manager.copyItem(at: template, to: destination)
             }
             installed.insert(template.lastPathComponent)
         }

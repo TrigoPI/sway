@@ -15,11 +15,39 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
 - `Sources/Sway/` — the wallpaper app (the `Sway` executable).
   - `App/` — the app around the wallpaper.
     - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
-      (Aesthetic submenu, icon-area outlines), rebuilds windows when screens or
-      the theme change.
+      (Aesthetic submenu, laid out each time it opens: native themes, web
+      themes, Import Theme…, Open Themes Folder…, Reload Themes; icon-area
+      outlines, native themes only), rebuilds windows when the theme changes
+      or a screen's frame or scale really does (macOS also sends
+      `didChangeScreenParameters` for nothing); opens `.sway` files.
     - `DesktopWindow.swift` — borderless window at desktop level, above the
       system wallpaper and below Finder's icons; ignores the mouse so clicks
-      reach Finder; stops rendering when occluded.
+      reach Finder; stops rendering when occluded. Shows a native theme in a
+      SpriteKit scene (`scene`) or a web theme's page (`scene` is nil).
+    - `WebWallpaperView.swift` — a web theme: the page in a `WKWebView`
+      (network blocked by a `WKContentRuleList`, only its folder readable)
+      and the bridge, a script injected before the page's: `sway.on('icons'
+      | 'pointer' | 'sun' | 'visibility')` and `sway.loop(draw, { idleFps,
+      activeFps })`, which skips display frames down to `activeFps` (30)
+      while `draw` returns true and runs at `idleFps` otherwise. The mouse
+      comes from global and local monitors, sent at most once a display
+      frame; the sun every 30 s from the place given for the weather
+      (`WeatherController.givenCoordinate`, like the Ocean); page errors go
+      to the log. WebKit stops rendering a covered window by itself,
+      whatever `SWAY_IGNORE_OCCLUSION` says: measure a web theme with the
+      desktop visible. `SWAY_WEB_THEME=/path/to/page.html` shows any page,
+      `SWAY_WEB_FPS=1` logs its frame rate. `THEMES.md` is the authors'
+      guide; keep it in step with the bridge.
+    - `WebThemeLibrary.swift` — `WebTheme` (a folder with `index.html`, an
+      optional `theme.json` for `name` and `author`), the themes folder
+      (`~/Library/Application Support/Sway/Themes/`), the bundled themes
+      installed there once each (`webTemplatesInstalled`; `THEMES.md` copied
+      every launch), and `Aesthetic` (native or web; a web theme is saved by
+      folder name as `webTheme`, next to the native `theme`).
+    - `WebThemeInstaller.swift` — installs a theme from a folder or a
+      `.sway` file (a zip, `index.html` at its root or in one top folder;
+      the type `io.github.trigopi.sway.theme` is declared in Info.plist),
+      unzipped with `ditto`, symbolic links removed, 200 MB at most.
     - `DesktopIconTracker.swift` — polls Finder over Apple Events (`NSAppleScript`)
       for icon positions. Needs the Automation permission for Finder.
     - `WeatherController.swift`, `LocationProvider.swift`, `OpenMeteo.swift` —
@@ -359,7 +387,9 @@ can drop.
   `….cam.extension` (the extension's must start with the app's, and its
   Mach service name with its app group). Ad-hoc signing does not load an
   extension.
-- `Resources/Info.plist` — bundle metadata and the **version**.
+- `Resources/Info.plist` — bundle metadata, the `.sway` type and the **version**.
+- `Resources/WebThemes/` — the web themes Sway ships (Image, Shader, Dots),
+  copied into the app by `build-app.sh` with `THEMES.md`.
 - `Resources/SwayCam/`, `Resources/SwayCamExtension/` — the Info.plist and
   entitlements of SwayCam (camera, system extension install) and of its
   extension (sandbox, app group, `CMIOExtensionMachServiceName`).
