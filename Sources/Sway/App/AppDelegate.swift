@@ -40,11 +40,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
+    /// The screens' frames and scales the windows were built for.
+    private var screenLayout: [String] = []
+
+    private static var currentScreenLayout: [String] {
+        NSScreen.screens.map { "\($0.frame) \($0.backingScaleFactor)" }
+    }
+
+    /// macOS also sends this when nothing a window depends on changed;
+    /// rebuilding then would throw away the scene (or the web theme's page).
     @objc private func screensChanged() {
+        guard Self.currentScreenLayout != screenLayout else { return }
         rebuildWindows()
     }
 
     private func rebuildWindows() {
+        screenLayout = Self.currentScreenLayout
         windows.forEach { $0.close() }
         weather.isActive = themeKind == .meadow
         weatherItem.isHidden = themeKind != .meadow
