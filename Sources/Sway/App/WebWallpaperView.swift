@@ -103,6 +103,11 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
         emit("visibility", visible ? "true" : "false")
     }
 
+    /// A picture of the page as it is now (the Sway window's previews).
+    func snapshot(_ done: @escaping (NSImage?) -> Void) {
+        webView.takeSnapshot(with: nil) { image, _ in done(image) }
+    }
+
     /// The sun's elevation in degrees, how far through the day or the night,
     /// whether it is rising, and the moon's phase (0 new, 0.5 full).
     private func sendSun() {

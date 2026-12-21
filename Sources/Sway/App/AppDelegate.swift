@@ -1,34 +1,41 @@
 import AppKit
 import SwayEngine
-import UniformTypeIdentifiers
 
-/// Owns one desktop-level window per screen and the menu bar item.
+/// Owns one desktop-level window per screen and the menu bar item; what they
+/// show comes from the `AppModel`.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var windows: [DesktopWindow] = []
     private var statusItem: NSStatusItem!
     private let iconTracker = DesktopIconTracker()
     private var iconFrames: [CGRect] = []
-    private var showsIconAreas = false
-    /// Read once the bundled web themes are installed, so one saved is found.
-    private var aesthetic = Aesthetic.native(.dots)
+    private var model: AppModel!
     private var themeItem: NSMenuItem!
-    private let weather = WeatherController()
     private var weatherItem: NSMenuItem!
+    private var iconAreasItem: NSMenuItem!
+    private var swayWindow: SwayWindowController!
+
+    private var weather: WeatherController { model.weather }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        WebThemeLibrary.installTemplates()
-        aesthetic = .saved
+        model = AppModel()
+        swayWindow = SwayWindowController(model: model)
         setUpStatusItem()
-        weather.onChange = { [weak self] in
+        model.onAestheticChange = { [weak self] in self?.rebuildWindows() }
+        model.onIconAreasChange = { [weak self] in
+            guard let self else { return }
+            iconAreasItem.state = model.showsIconAreas ? .on : .off
+            windows.forEach { $0.scene?.showsObstacles = self.model.showsIconAreas }
+        }
+        model.onWeatherChange = { [weak self] in
             guard let self else { return }
             for window in windows {
                 if let theme = window.scene?.theme { weather.configure(theme) }
                 window.setSunCoordinate(weather.givenCoordinate)
             }
         }
-        weather.onLocationDenied = { [weak self] in
+        model.onLocationDenied = { [weak self] in
             // Once the alert asking for permission has gone.
-            DispatchQueue.main.async { self?.askForLocation() }
+            DispatchQueue.main.async { self?.model.askForLocation() }
         }
         rebuildWindows()
 
@@ -38,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             windows.forEach { $0.updateIcons(frames) }
         }
         iconTracker.start()
+
+        if SwayWindowController.isFirstLaunch {
+            swayWindow.show(.gallery)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -64,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuildWindows() {
         screenLayout = Self.currentScreenLayout
         windows.forEach { $0.close() }
+        let aesthetic = model.aesthetic
         weather.isActive = aesthetic == .native(.meadow)
         weatherItem.isHidden = aesthetic != .native(.meadow)
         windows = NSScreen.screens.map { screen in
@@ -78,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             let window = DesktopWindow(screen: screen, content: content)
             window.updateIcons(iconFrames)
-            window.scene?.showsObstacles = showsIconAreas
+            window.scene?.showsObstacles = model.showsIconAreas
             window.orderFront(nil)
             return window
         }
@@ -89,6 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Sway")
 
         let menu = NSMenu()
+
+        let open = NSMenuItem(title: "Open Sway…", action: #selector(openSwayWindow(_:)), keyEquivalent: ",")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
 
         let themeMenu = NSMenu()
         themeMenu.delegate = self
@@ -102,12 +119,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         weatherItem.submenu = weatherMenu
         menu.addItem(weatherItem)
 
-        let toggle = NSMenuItem(title: "Show Icon Areas", action: #selector(toggleIconAreas(_:)), keyEquivalent: "")
-        toggle.target = self
-        menu.addItem(toggle)
+        iconAreasItem = NSMenuItem(title: "Show Icon Areas", action: #selector(toggleIconAreas(_:)), keyEquivalent: "")
+        iconAreasItem.target = self
+        menu.addItem(iconAreasItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Sway", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
+    }
+
+    @objc private func openSwayWindow(_ sender: NSMenuItem) {
+        swayWindow.show()
+    }
+
+    /// Sway opened again from the Finder (or Spotlight) while it runs: it has
+    /// no Dock icon, so this is how the user asks for its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        swayWindow.show()
+        return false
     }
 
     // MARK: - Aesthetic menu
@@ -120,22 +148,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let item = NSMenuItem(title: kind.title, action: #selector(pickNativeTheme(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = kind.rawValue
-            item.state = aesthetic == .native(kind) ? .on : .off
+            item.state = model.aesthetic == .native(kind) ? .on : .off
             menu.addItem(item)
         }
 
-        let webThemes = WebThemeLibrary.themes()
-        if !webThemes.isEmpty {
+        model.refreshWebThemes()
+        if !model.webThemes.isEmpty {
             menu.addItem(.separator())
         }
-        for theme in webThemes {
+        for theme in model.webThemes {
             let item = NSMenuItem(title: theme.name, action: #selector(pickWebTheme(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = theme.id
             item.toolTip = theme.author.map { "By \($0)" }
-            if case .web(let current) = aesthetic, current.page == theme.page {
-                item.state = .on
-            }
+            item.state = model.isShown(theme) ? .on : .off
             menu.addItem(item)
         }
 
@@ -153,108 +179,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func pickNativeTheme(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let kind = ThemeKind(rawValue: raw) else { return }
-        show(.native(kind))
+        model.show(.native(kind))
     }
 
     @objc private func pickWebTheme(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let theme = WebThemeLibrary.theme(id: id) else { return }
-        show(.web(theme))
+        model.show(.web(theme))
     }
 
-    private func show(_ new: Aesthetic) {
-        guard new != aesthetic else { return }
-        aesthetic = new
-        Aesthetic.saved = new
-        rebuildWindows()
-    }
-
-    // MARK: - Installing web themes
-
-    /// Picks a theme's folder or `.sway` file and installs it.
     @objc private func importTheme(_ sender: NSMenuItem) {
-        NSApp.activate()
-        let panel = NSOpenPanel()
-        panel.title = "Import Theme"
-        panel.message = "Choose a theme’s folder (with an index.html) or a .sway file."
-        panel.prompt = "Import"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.folder, WebThemeInstaller.fileType, .zip]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        install(from: url, confirm: false)
+        model.importTheme()
     }
 
     /// A `.sway` file opened from the Finder.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            install(from: url, confirm: true)
+            model.install(from: url, confirm: true)
         }
-    }
-
-    /// Installs the theme at `url` and shows it. A theme is code, run
-    /// offline in its own folder: one opened from the Finder is installed
-    /// only once the user agrees.
-    private func install(from url: URL, confirm: Bool) {
-        NSApp.activate()
-        let candidate: WebThemeInstaller.Candidate
-        do {
-            candidate = try WebThemeInstaller.prepare(url)
-        } catch {
-            alert("“\(url.lastPathComponent)” is not a Sway theme.", error.localizedDescription)
-            return
-        }
-
-        var question: String?
-        if candidate.replacesExisting {
-            question = "A theme called “\(candidate.id)” is installed already. Replace it with this one?"
-        } else if confirm {
-            question = "Install the theme “\(candidate.name)”? A theme is a web page: it runs offline and reads only its own files."
-        }
-        if let question {
-            let ask = NSAlert()
-            ask.messageText = question
-            ask.addButton(withTitle: candidate.replacesExisting ? "Replace" : "Install")
-            ask.addButton(withTitle: "Cancel")
-            guard ask.runModal() == .alertFirstButtonReturn else {
-                candidate.discard()
-                return
-            }
-        }
-
-        do {
-            let theme = try WebThemeInstaller.install(candidate)
-            // Show it even when it replaced the theme on screen.
-            aesthetic = .native(ThemeKind.saved)
-            show(.web(theme))
-        } catch {
-            alert("“\(candidate.name)” could not be installed.", error.localizedDescription)
-        }
-    }
-
-    private func alert(_ message: String, _ detail: String) {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.informativeText = detail
-        alert.runModal()
     }
 
     @objc private func openThemesFolder(_ sender: NSMenuItem) {
-        WebThemeLibrary.ensureFolder()
-        NSWorkspace.shared.open(WebThemeLibrary.folder)
+        model.openThemesFolder()
     }
 
     /// Loads the web theme shown again, after its files changed.
     @objc private func reloadThemes(_ sender: NSMenuItem) {
-        guard case .web(let theme) = aesthetic else { return }
-        if theme.page == WebWallpaperView.pageOverride?.standardizedFileURL {
-            rebuildWindows()
-        } else if let fresh = WebThemeLibrary.theme(id: theme.id) {
-            aesthetic = .web(fresh)
-            rebuildWindows()
-        } else {
-            show(.native(ThemeKind.saved))
-        }
+        model.reloadThemes()
     }
 
     // MARK: - Weather menu
@@ -308,54 +258,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func setLocation(_ sender: NSMenuItem) {
-        askForLocation()
+        model.askForLocation()
     }
 
     @objc private func useMyLocation(_ sender: NSMenuItem) {
-        weather.place = nil
-    }
-
-    /// Asks the user for a city, and looks it up.
-    private func askForLocation(message: String? = nil) {
-        // A menu bar app is not active: bring the alert to the front.
-        NSApp.activate()
-        let alert = NSAlert()
-        alert.messageText = "Set Location"
-        alert.informativeText = message
-            ?? "Type a city: the Meadow theme shows its weather, sunrise and sunset."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = "City"
-        field.stringValue = weather.place?.name ?? ""
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Set")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        OpenMeteo.findPlace(named: name) { [weak self] result in
-            switch result {
-            case .success(let place):
-                self?.weather.place = place
-            case .failure(OpenMeteo.Failure.notFound):
-                self?.askForLocation(message: "No place called “\(name)” was found. Try another spelling, or a larger city nearby.")
-            case .failure:
-                self?.askForLocation(message: "“\(name)” could not be looked up. Check the connection and try again.")
-            }
-        }
+        model.useMyLocation()
     }
 
     @objc private func pickWeather(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let condition = Weather.Condition(rawValue: raw) {
-            weather.choice = .forced(condition)
+            model.setWeather(.forced(condition))
         } else {
-            weather.choice = .auto
+            model.setWeather(.auto)
         }
     }
 
     @objc private func toggleIconAreas(_ sender: NSMenuItem) {
-        showsIconAreas.toggle()
-        sender.state = showsIconAreas ? .on : .off
-        windows.forEach { $0.scene?.showsObstacles = showsIconAreas }
+        model.showsIconAreas.toggle()
     }
 }

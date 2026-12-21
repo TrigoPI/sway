@@ -13,12 +13,16 @@ can react to them like Sway's own themes.
     My Theme/
         index.html      required, at the folder's top
         theme.json      optional: { "name": "My Theme", "author": "You" }
+        preview.png     optional: the picture the Sway window shows (16:10)
         …               anything else the page loads (scripts, images, shaders)
 ```
 
-Choose **Aesthetic › Open Themes Folder…** in Sway's menu to get there.
-Every folder with an `index.html` shows in the Aesthetic menu. After editing
-a theme's files, choose **Aesthetic › Reload Themes**.
+Choose **Aesthetic › Open Themes Folder…** in Sway's menu, or **Open
+Themes Folder** in the Sway window's Web Themes, to get there. Every folder
+with an `index.html` shows in the Aesthetic menu and in the window's
+gallery, with its `preview.png` (or `preview.jpg`), else a picture of the
+page taken when the window opens. After editing a theme's files, choose
+**Aesthetic › Reload Themes** (or **Reload** in the window).
 
 Sway installs three themes there to start from: **Image** (a picture of
 your own), **Shader** (a commented WebGL starter) and **Dots** (Sway's Dots
@@ -30,7 +34,8 @@ folder.
 A `.sway` file is a theme in one file: a zip of its folder, renamed. In
 Finder, right-click the theme's folder, choose **Compress**, and rename the
 `.zip` to `.sway`. Double-clicking a `.sway` file offers to install it;
-**Aesthetic › Import Theme…** takes a `.sway` file or a folder. A theme
+**Aesthetic › Import Theme…** takes a `.sway` file or a folder, and so does
+the Sway window, dropped on it. A theme
 installed under a name already taken replaces that one, after asking.
 
 ## What a theme can and cannot do
