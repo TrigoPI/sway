@@ -1,5 +1,6 @@
 import AppKit
 import SwayEngine
+import UniformTypeIdentifiers
 
 /// Owns one desktop-level window per screen and the menu bar item.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -138,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         for (title, action) in [
+            ("Import Theme…", #selector(importTheme(_:))),
             ("Open Themes Folder…", #selector(openThemesFolder(_:))),
             ("Reload Themes", #selector(reloadThemes(_:))),
         ] {
@@ -162,6 +164,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         aesthetic = new
         Aesthetic.saved = new
         rebuildWindows()
+    }
+
+    // MARK: - Installing web themes
+
+    /// Picks a theme's folder or `.sway` file and installs it.
+    @objc private func importTheme(_ sender: NSMenuItem) {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.title = "Import Theme"
+        panel.message = "Choose a theme’s folder (with an index.html) or a .sway file."
+        panel.prompt = "Import"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.folder, WebThemeInstaller.fileType, .zip]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        install(from: url, confirm: false)
+    }
+
+    /// A `.sway` file opened from the Finder.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            install(from: url, confirm: true)
+        }
+    }
+
+    /// Installs the theme at `url` and shows it. A theme is code, run
+    /// offline in its own folder: one opened from the Finder is installed
+    /// only once the user agrees.
+    private func install(from url: URL, confirm: Bool) {
+        NSApp.activate()
+        let candidate: WebThemeInstaller.Candidate
+        do {
+            candidate = try WebThemeInstaller.prepare(url)
+        } catch {
+            alert("“\(url.lastPathComponent)” is not a Sway theme.", error.localizedDescription)
+            return
+        }
+
+        var question: String?
+        if candidate.replacesExisting {
+            question = "A theme called “\(candidate.id)” is installed already. Replace it with this one?"
+        } else if confirm {
+            question = "Install the theme “\(candidate.name)”? A theme is a web page: it runs offline and reads only its own files."
+        }
+        if let question {
+            let ask = NSAlert()
+            ask.messageText = question
+            ask.addButton(withTitle: candidate.replacesExisting ? "Replace" : "Install")
+            ask.addButton(withTitle: "Cancel")
+            guard ask.runModal() == .alertFirstButtonReturn else {
+                candidate.discard()
+                return
+            }
+        }
+
+        do {
+            let theme = try WebThemeInstaller.install(candidate)
+            // Show it even when it replaced the theme on screen.
+            aesthetic = .native(ThemeKind.saved)
+            show(.web(theme))
+        } catch {
+            alert("“\(candidate.name)” could not be installed.", error.localizedDescription)
+        }
+    }
+
+    private func alert(_ message: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.runModal()
     }
 
     @objc private func openThemesFolder(_ sender: NSMenuItem) {
