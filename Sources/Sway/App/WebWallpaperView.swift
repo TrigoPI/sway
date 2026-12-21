@@ -24,7 +24,7 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
 
     private let webView: WKWebView
     private let screenFrame: CGRect
-    private let clock: SunClock
+    private var clock: SunClock
     private var mouseMonitors: [Any] = []
     private var lastPointer: CGPoint??
     private var pointerPending = false
@@ -122,6 +122,12 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
             value.map { String(format: "%.4f", $0) } ?? "null"
         }
         emit("sun", #"{"elevation":\#(number(sun.elevation)),"day":\#(number(sun.dayProgress)),"night":\#(number(sun.nightProgress)),"rising":\#(sun.isRising),"moon":\#(number(SunClock.moonPhase(at: now)))}"#)
+    }
+
+    func setSunCoordinate(_ coordinate: SunClock.Coordinate?) {
+        guard coordinate != clock.coordinate else { return }
+        clock.coordinate = coordinate
+        sendSun()
     }
 
     /// Sends the mouse at most every `Tuning.pointerInterval`, however many
