@@ -84,6 +84,7 @@ package enum ThemeKind: String, CaseIterable {
     case ocean
     case mountains
     case aurora
+    case zenGarden
 
     package var title: String {
         switch self {
@@ -97,6 +98,7 @@ package enum ThemeKind: String, CaseIterable {
         case .ocean: "Ocean"
         case .mountains: "Mountains"
         case .aurora: "Aurora"
+        case .zenGarden: "Zen Garden"
         }
     }
 
@@ -112,6 +114,7 @@ package enum ThemeKind: String, CaseIterable {
         case .ocean: OceanTheme()
         case .mountains: MountainsTheme()
         case .aurora: AuroraTheme()
+        case .zenGarden: ZenGardenTheme()
         }
     }
 

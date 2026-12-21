@@ -1,0 +1,220 @@
+/// The zen garden's fragment shader: raked sand seen from above, lit from
+/// the top left so its furrows read in relief, rings raked around the
+/// stones, the stones in their beds of moss, and the shade of leaves
+/// drifting over a corner.
+///
+/// The sprite's texture is the stones' field (`ZenStones.field`): the
+/// distance to the nearest stone and the direction away from it.
+/// Uniforms: `u_size` (points), `u_t` (seconds, wrapping every day), and
+/// the mouse's groove (`ZenRake`): `u_rake`, its size in points
+/// (`u_rake_extent`) and one texel (`u_rake_texel`, in texture coordinates).
+/// Functions get no uniforms (SpriteKit's translation only lets `main` see
+/// them): pass them as arguments.
+enum ZenSand {
+    /// The furrows' spacing, in points.
+    static let spacing = 14.0
+    /// Rings raked around the stones before the straight lines take over.
+    static let rings = 4.0
+    /// The moss's width around a stone, in points.
+    static let moss = 13.0
+
+    static let source = """
+    #define S \(spacing)
+    #define MOSS \(moss)
+    #define ZONE (MOSS + \(rings) * S)
+    #define LOW \(Double(ZenStones.range.lowerBound))
+    #define HIGH \(Double(ZenStones.range.upperBound))
+    #define TAU 6.2831853
+    // The furrows' depth against their spacing, for the light.
+    #define DEPTH 0.14
+    #define RAKE_WIDTH \(ZenRake.Tuning.halfWidth)
+    // Furrows from the groove's edge to its middle: 2.5 puts a groove in the middle.
+    #define TINES 2.5
+
+    float hash1(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+
+    float noise1(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash1(i);
+        float b = hash1(i + vec2(1.0, 0.0));
+        float c = hash1(i + vec2(0.0, 1.0));
+        float d = hash1(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    // A furrow's height (0 in the groove, 1 on the crest) and its slope
+    // against the phase, raked with a rounded crest and a narrower groove.
+    vec2 furrow(float phase) {
+        float c = cos(TAU * phase);
+        float s = sin(TAU * phase);
+        float h = 0.5 + 0.5 * c;
+        return vec2(sqrt(h), -0.5 * TAU * s * 0.5 / max(sqrt(h), 0.15));
+    }
+
+    // Smooth noise in -1…1 and its slopes in x and y.
+    vec3 noiseSlope(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        vec2 du = 6.0 * f * (1.0 - f);
+        float a = hash1(i);
+        float b = hash1(i + vec2(1.0, 0.0));
+        float c = hash1(i + vec2(0.0, 1.0));
+        float d = hash1(i + vec2(1.0, 1.0));
+        float k = a - b - c + d;
+        float v = a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y;
+        vec2 g = du * vec2(b - a + k * u.y, c - a + k * u.x);
+        return vec3(v * 2.0 - 1.0, g * 2.0);
+    }
+
+    // One scale of a raked line's wander: amp points over cells of `cell` points.
+    vec3 sweep(vec2 p, float amp, vec2 cell, vec2 at) {
+        vec3 n = noiseSlope(p / cell + at);
+        return amp * vec3(n.x, n.yz / cell);
+    }
+
+    // How far a line wanders up or down, in points, and its slopes: long
+    // sweeps, shorter bends and a hand's tremor, never twice the same; it
+    // varies with y too, so lines come closer and part a little.
+    vec3 wander(vec2 p) {
+        return sweep(p, 16.0, vec2(460.0, 320.0), vec2(3.1, 7.7))
+            + sweep(p, 5.0, vec2(150.0, 120.0), vec2(-4.3, 1.9))
+            + sweep(p, 1.2, vec2(48.0, 60.0), vec2(9.2, -2.6));
+    }
+
+    // How a surface tilted by `slope` (height per point) catches the light
+    // from the top left: 1 when flat.
+    float light(vec2 slope) {
+        vec3 n = normalize(vec3(-slope, 1.0));
+        vec3 l = normalize(vec3(-0.55, 0.62, 0.56));
+        return dot(n, l) / l.z;
+    }
+
+    // The sand: furrows lit, a fine grain, darker in the grooves.
+    vec3 sand(float h, vec2 slope, vec2 p) {
+        // The sand's own relief, lit like the furrows: coarse grains and
+        // small clumps.
+        vec3 grains = noiseSlope(p / 2.2);
+        vec3 clumps = noiseSlope(p / 7.0 + 13.0);
+        slope += grains.yz * (0.09 / 2.2) + clumps.yz * (0.16 / 7.0);
+        // A grain a device pixel, some paler or darker, a few rusty.
+        vec2 cell = floor(p * 2.0);
+        float grain = hash1(cell) - 0.5;
+        float kind = hash1(cell + 71.3);
+        float mottle = noise1(p / 90.0) - 0.5;
+        float patches = noise1(p / 22.0 + 4.0) - 0.5;
+        vec3 base = vec3(0.76, 0.72, 0.65) * (1.0 + mottle * 0.08 + patches * 0.06 + grain * 0.16);
+        base = mix(base, vec3(0.40, 0.37, 0.33), step(0.965, kind) * 0.55);
+        base = mix(base, vec3(0.62, 0.49, 0.38), step(0.94, kind) * step(kind, 0.965) * 0.45);
+        base = mix(base, vec3(0.94, 0.92, 0.87), step(kind, 0.035) * 0.6);
+        float lit = clamp(light(slope), 0.5, 1.4);
+        vec3 col = base * mix(0.91, 1.0, h) * lit;
+        // The shaded sides lean cool, the lit ones warm.
+        col *= mix(vec3(0.94, 0.97, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.85, 1.15, lit));
+        return col;
+    }
+
+    // A stone: granite, rounded, lit from the top left, with lichen.
+    vec3 stone(float d, vec2 away, vec2 p) {
+        float inside = max(-d, 0.0);
+        // A dome: its height falls away towards the edge.
+        vec2 slope = -away * 1.4 * exp(-inside / 12.0);
+        float lit = clamp(light(slope), 0.45, 1.45);
+        // Darker where it meets the moss.
+        lit *= mix(0.7, 1.0, smoothstep(0.0, 6.0, inside));
+        float n = noise1(p / 16.0) * 0.6 + noise1(p / 5.0) * 0.4;
+        float speck = noise1(p * 0.8) * 0.75 + noise1(p * 1.9 + 3.1) * 0.25;
+        vec3 granite = vec3(0.52, 0.51, 0.49) * (0.8 + 0.35 * n);
+        granite = mix(granite, vec3(0.80, 0.79, 0.76), smoothstep(0.78, 0.86, speck) * 0.5);
+        granite = mix(granite, vec3(0.20, 0.20, 0.21), (1.0 - smoothstep(0.14, 0.22, speck)) * 0.45);
+        float lichen = smoothstep(0.6, 0.8, noise1(p / 11.0 + 7.0) * 0.8 + noise1(p / 3.0) * 0.2);
+        granite = mix(granite, vec3(0.62, 0.64, 0.50), lichen * 0.4);
+        return granite * lit;
+    }
+
+    // Moss around a stone, tufted.
+    vec3 moss(vec2 p) {
+        float n = noise1(p / 6.0) * 0.6 + noise1(p / 2.2) * 0.4;
+        float tuft = hash1(floor(p * 2.0));
+        vec3 col = mix(vec3(0.27, 0.40, 0.15), vec3(0.50, 0.62, 0.27), n);
+        return col * (0.88 + 0.2 * tuft);
+    }
+
+    // Shade of leaves over the top right corner, drifting in a breeze.
+    float dapple(vec2 p, vec2 size, float t) {
+        vec2 corner = vec2(size.x, size.y);
+        float reach = 1.0 - smoothstep(0.15, 0.8, length((p - corner) / size.y));
+        if (reach <= 0.0) { return 0.0; }
+        vec2 sway = vec2(sin(t * 0.31) * 3.0 + sin(t * 0.73) * 1.5, cos(t * 0.27) * 2.0);
+        vec2 q = (p + sway) / 34.0;
+        float leaves = noise1(q) * 0.5 + noise1(q * 2.1 + 5.1 + t * 0.01) * 0.3 + noise1(q * 4.3 - 2.7) * 0.2;
+        return reach * smoothstep(0.40, 0.62, leaves);
+    }
+
+    void main() {
+        vec2 p = v_tex_coord * u_size;
+        float pix = max(fwidth(p.x), 0.25);
+        vec4 f = texture2D(u_texture, v_tex_coord);
+        float d = mix(LOW, HIGH, f.r);
+        vec2 away = f.gb * 2.0 - 1.0;
+
+        // Lines across, wandering as a hand rakes them.
+        vec3 wob = wander(p);
+        vec2 line = furrow((p.y + wob.x) / S);
+        // Raked deeper here, shallower there.
+        float press = 0.7 + 0.6 * noise1(p / 170.0 + 11.0);
+        vec2 lineSlope = line.y * vec2(wob.y, 1.0 + wob.z) / S * press;
+        // Rings around the stones, from the moss out; the lines stop at the last.
+        vec2 ring = furrow((d - MOSS) / S);
+        vec2 ringSlope = ring.y * away / S;
+        float rings = 1.0 - smoothstep(ZONE - pix, ZONE + pix, d);
+        float h = mix(line.x, ring.x, rings);
+        vec2 slope = mix(lineSlope, ringSlope, rings) * DEPTH * S;
+
+        // The mouse's groove: tines along its path, wiping the furrows
+        // under it, filling in as it fades; never over the moss.
+        vec2 rakeAt = p / u_rake_extent;
+        vec4 rake = texture2D(u_rake, rakeAt);
+        if (rake.g > 0.004) {
+            float v = rake.r;
+            float w = rake.g * smoothstep(0.0, 0.08, v) * smoothstep(MOSS, MOSS + 4.0, d);
+            vec2 dx = vec2(u_rake_texel.x, 0.0);
+            vec2 dy = vec2(0.0, u_rake_texel.y);
+            vec2 dv = vec2(texture2D(u_rake, rakeAt + dx).r - texture2D(u_rake, rakeAt - dx).r,
+                           texture2D(u_rake, rakeAt + dy).r - texture2D(u_rake, rakeAt - dy).r)
+                / (2.0 * u_rake_texel * u_rake_extent);
+            vec2 tine = furrow((1.0 - v) * TINES);
+            vec2 tineSlope = tine.y * -dv * TINES * DEPTH * S;
+            h = mix(h, tine.x, w);
+            slope = mix(slope, tineSlope, w);
+        }
+        vec3 col = sand(h, slope, p);
+
+        if (d < MOSS + 14.0) {
+            // The stone's shadow falls to the bottom right.
+            vec2 towardLight = vec2(-7.0, 7.0) / u_size;
+            float shadowAt = mix(LOW, HIGH, texture2D(u_texture, v_tex_coord + towardLight).r);
+            float shadow = 1.0 - smoothstep(-6.0, 8.0, shadowAt);
+            col *= 1.0 - 0.28 * shadow;
+            // Moss, its edge ragged.
+            float edge = MOSS - 2.0 + 3.0 * (noise1(p / 7.0) - 0.5) * 2.0;
+            float mossCover = 1.0 - smoothstep(edge - pix, edge + pix, d);
+            col = mix(col, moss(p) * (1.0 - 0.3 * shadow), mossCover);
+            float rock = 1.0 - smoothstep(-pix, pix, d);
+            col = mix(col, stone(d, away, p), rock);
+        }
+
+        col *= 1.0 - 0.16 * dapple(p, u_size, u_t) * vec3(1.0, 0.96, 0.88);
+        // A faint vignette.
+        vec2 c = v_tex_coord - 0.5;
+        col *= 1.0 - 0.18 * dot(c, c);
+        gl_FragColor = vec4(col, 1.0);
+    }
+    """
+}

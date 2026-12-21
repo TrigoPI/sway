@@ -91,6 +91,8 @@ extension ThemeKind {
             "A pastel mountain range fading into the distance, mist drifting in its valleys, under the sky of your time of day."
         case .aurora:
             "Northern lights waving over a still lake at night, firs on the shore, shooting stars, and rings in the water under your mouse."
+        case .zenGarden:
+            "Raked sand seen from above, your icons as its stones in rings of furrows, a groove where your mouse passes, and maple leaves falling now and then."
         }
     }
 
@@ -106,6 +108,7 @@ extension ThemeKind {
         case .ocean: ["Pixel art", "Day and night", "Fish"]
         case .mountains: ["Calm", "Day and night", "Mist"]
         case .aurora: ["Calm", "Night sky", "Mouse"]
+        case .zenGarden: ["Calm", "Icons", "Mouse"]
         }
     }
 
@@ -121,6 +124,7 @@ extension ThemeKind {
         case .ocean: Color(red: 0.05, green: 0.25, blue: 0.45)
         case .mountains: Color(red: 0.55, green: 0.62, blue: 0.82)
         case .aurora: Color(red: 0.04, green: 0.14, blue: 0.16)
+        case .zenGarden: Color(red: 0.75, green: 0.70, blue: 0.62)
         }
     }
 }

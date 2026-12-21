@@ -414,6 +414,41 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       GPU time at 2880×1800 on an M1: about 6 ms a frame (5.9–7.9 with
       the aurora drawn, the Mountains 4.9 in the same session); about 4%
       of a core at the idle frame rate.
+    - `ZenGarden/ZenGardenTheme.swift` + `ZenSand.swift` + `ZenStones.swift`
+      — a karesansui seen from above, in a smooth vector style at the
+      screen's full resolution. One full-screen shader (`ZenSand`) draws
+      raked sand lit from the top left (a furrow's height and slope worked
+      out from its phase, so the light needs no neighbouring samples; the
+      lines wander by three scales of noise whose slopes are worked out
+      with it, and are raked deeper in places; grains a device pixel
+      and two scales of relief, lit with the furrows, keep it from
+      looking smooth),
+      rings raked around the stones, the stones in beds of moss, and the
+      shade of leaves drifting over a corner on a clock that starts at
+      random and wraps every day, at the idle frame rate. The stones are
+      the icons (one under each, at 0.8 of its area) and a few of the
+      garden's own, in groups left out when an icon comes near
+      (`ZenStones.stones`). Their field (the distance to the nearest stone,
+      stones melted by a smooth minimum so close ones share their rings,
+      and the direction away, for the light) is worked out on the CPU into
+      a texture at half resolution only when the icons move.
+    - `ZenGarden/ZenRake.swift` — the groove the mouse rakes: its path
+      stamped into a coarse texture (4 points a texel: nearness to the path
+      in red, freshness in green), uploaded only when it changes; the
+      shader draws the rake's tines as lines of equal nearness. A groove
+      fills in over 45 s, the fade written four times a second. Only
+      raking keeps the full frame rate.
+    - `ZenGarden/ZenLeaves.swift` — a maple leaf now and then (every
+      40–110 s), falling seen from above: shrinking as it falls away from
+      the eye, spinning and swaying, its shadow closing in; it lies a
+      minute or two and fades. A moving mouse brushes a lying leaf along.
+      A falling or sliding leaf keeps the full frame rate.
+      `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
+      leaves' seed.
+      GPU time at 2880×1800 on an M1: about 6 ms a frame (the Mountains
+      5.0 in the same session; the sand's relief is a millisecond of
+      it); about 5% of a core at the idle frame rate; the field takes
+      about 12 ms each time the icons move.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
