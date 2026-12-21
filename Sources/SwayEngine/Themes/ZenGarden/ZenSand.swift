@@ -98,10 +98,22 @@ enum ZenSand {
 
     // The sand: furrows lit, a fine grain, darker in the grooves.
     vec3 sand(float h, vec2 slope, vec2 p) {
-        float grain = hash1(floor(p * 2.0)) - 0.5;
+        // The sand's own relief, lit like the furrows: coarse grains and
+        // small clumps.
+        vec3 grains = noiseSlope(p / 2.2);
+        vec3 clumps = noiseSlope(p / 7.0 + 13.0);
+        slope += grains.yz * (0.09 / 2.2) + clumps.yz * (0.16 / 7.0);
+        // A grain a device pixel, some paler or darker, a few rusty.
+        vec2 cell = floor(p * 2.0);
+        float grain = hash1(cell) - 0.5;
+        float kind = hash1(cell + 71.3);
         float mottle = noise1(p / 90.0) - 0.5;
-        vec3 base = vec3(0.76, 0.72, 0.65) * (1.0 + mottle * 0.07 + grain * 0.07);
-        float lit = clamp(light(slope), 0.55, 1.35);
+        float patches = noise1(p / 22.0 + 4.0) - 0.5;
+        vec3 base = vec3(0.76, 0.72, 0.65) * (1.0 + mottle * 0.08 + patches * 0.06 + grain * 0.16);
+        base = mix(base, vec3(0.40, 0.37, 0.33), step(0.965, kind) * 0.55);
+        base = mix(base, vec3(0.62, 0.49, 0.38), step(0.94, kind) * step(kind, 0.965) * 0.45);
+        base = mix(base, vec3(0.94, 0.92, 0.87), step(kind, 0.035) * 0.6);
+        float lit = clamp(light(slope), 0.5, 1.4);
         vec3 col = base * mix(0.91, 1.0, h) * lit;
         // The shaded sides lean cool, the lit ones warm.
         col *= mix(vec3(0.94, 0.97, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.85, 1.15, lit));

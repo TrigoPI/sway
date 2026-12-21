@@ -398,7 +398,9 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       raked sand lit from the top left (a furrow's height and slope worked
       out from its phase, so the light needs no neighbouring samples; the
       lines wander by three scales of noise whose slopes are worked out
-      with it, and are raked deeper in places),
+      with it, and are raked deeper in places; grains a device pixel
+      and two scales of relief, lit with the furrows, keep it from
+      looking smooth),
       rings raked around the stones, the stones in beds of moss, and the
       shade of leaves drifting over a corner on a clock that starts at
       random and wraps every day, at the idle frame rate. The stones are
@@ -421,8 +423,8 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       A falling or sliding leaf keeps the full frame rate.
       `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
       leaves' seed.
-      GPU time at 2880×1800 on an M1: about 5 ms a frame, a little under
-      the Mountains measured in the same session; about 5% of a core at the idle frame rate;
+      GPU time at 2880×1800 on an M1: about 6 ms a frame (the Mountains
+      5.0 in the same session; the sand's relief is a millisecond of it); about 5% of a core at the idle frame rate;
       the field takes about 12 ms each time the icons move.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
