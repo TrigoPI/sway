@@ -7,6 +7,8 @@ import SwayEngine
 final class DesktopWindow: NSWindow {
     let scene: WallpaperScene
     private let skView: SKView
+    /// A web theme shown instead of the scene (prototype, #43).
+    private var webView: WebWallpaperView?
 
     init(screen: NSScreen, theme: Theme) {
         scene = WallpaperScene(size: screen.frame.size, theme: theme)
@@ -28,8 +30,14 @@ final class DesktopWindow: NSWindow {
         skView.ignoresSiblingOrder = true
         let screenFrame = screen.frame
         scene.pointer = { Self.mouseLocation(on: screenFrame) }
-        skView.presentScene(scene)
-        contentView = skView
+        if let page = WebWallpaperView.pageURL {
+            let web = WebWallpaperView(screen: screen, page: page)
+            webView = web
+            contentView = web
+        } else {
+            skView.presentScene(scene)
+            contentView = skView
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -47,6 +55,7 @@ final class DesktopWindow: NSWindow {
     @objc private func occlusionChanged() {
         guard !Self.ignoresOcclusion else { return }
         skView.isPaused = !occlusionState.contains(.visible)
+        webView?.setVisible(occlusionState.contains(.visible))
     }
 
     /// The mouse in the coordinates of the screen at `screenFrame` (global
@@ -64,6 +73,7 @@ final class DesktopWindow: NSWindow {
         scene.obstacles = iconFrames
             .filter { $0.intersects(frame) }
             .map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+        webView?.setIcons(scene.obstacles)
     }
 
     override var canBecomeKey: Bool { false }
