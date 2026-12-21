@@ -72,16 +72,6 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
             webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
 
-        // Global monitors see the mouse over other apps; local ones over our menu.
-        let handler: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) {
-            mouseMonitors.append(global)
-        }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { handler($0); return $0 }) {
-            mouseMonitors.append(local)
-        }
-
         sendSun()
         let timer = Timer(timeInterval: Tuning.sunInterval, repeats: true) { [weak self] _ in self?.sendSun() }
         timer.tolerance = 5
@@ -130,6 +120,23 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
         sendSun()
     }
 
+    /// Follows the mouse, once the page listens to it: sending it to a page
+    /// that ignores it (a still picture) would cost several points of CPU
+    /// while it moves. Global monitors see the mouse over other apps; local
+    /// ones over Sway's menu.
+    private func followMouse() {
+        guard mouseMonitors.isEmpty else { return }
+        let handler: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) {
+            mouseMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { handler($0); return $0 }) {
+            mouseMonitors.append(local)
+        }
+        pointerMoved()
+    }
+
     /// Sends the mouse at most every `Tuning.pointerInterval`, however many
     /// events came: each send wakes the page's process.
     private func pointerMoved() {
@@ -171,6 +178,9 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
         if body["ready"] != nil {
             sent.forEach { emit($0.key, $0.value) }
         }
+        if body["wants"] as? String == "pointer" {
+            followMouse()
+        }
         if let error = body["error"] {
             NSLog("Sway: web theme error: \(error)")
         }
@@ -189,6 +199,7 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelega
       addEventListener('error', e => post({ error: `${e.message} (${e.filename}:${e.lineno})` }));
       window.sway = {
         on(event, fn) {
+          if (event === 'pointer' && !handlers.pointer) post({ wants: 'pointer' });
           (handlers[event] ||= []).push(fn);
           if (event in last) fn(last[event]);
         },
