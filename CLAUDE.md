@@ -366,8 +366,12 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       pass them as arguments. The mist and the sky's streaks drift on a
       slow clock that starts at random and wraps every day. The ridges
       shift with the mouse by the square of their depth (a parallax,
-      eased; full frame rate only while it moves). It ignores the icons.
-      GPU time at 2880×1800 on an M1: about 3.7 ms a frame (the Water 3.4,
+      eased; full frame rate only while it moves). Crests are antialiased:
+      the nearest crest passing just under a pixel is mixed over it, fading
+      over one device pixel across the edge; keep that test in the ridge
+      loop as selects, since a branch there costs about a millisecond a
+      frame. It ignores the icons.
+      GPU time at 2880×1800 on an M1: about 4.2 ms a frame (the Water 3.4,
       the Ocean 3.2, the Meadow 3.0, measured the same way); the sheets of
       mist are half of it. About 4% of a core at the idle frame rate.
     - `Mountains/MountainsPalette.swift` — its day and night on the Mac's

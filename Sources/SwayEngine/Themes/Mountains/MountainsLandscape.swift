@@ -227,7 +227,7 @@ enum MountainsLandscape {
 
     // The sky (SpriteKit hands uniforms to main only, so they come as
     // arguments, named after them).
-    vec3 sky(vec2 p, float t, vec3 top, vec3 horizon, vec4 glowColor, vec4 sun, vec4 moon, vec3 orb, float stars) {
+    vec3 sky(vec2 p, float t, float pix, vec3 top, vec3 horizon, vec4 glowColor, vec4 sun, vec4 moon, vec3 orb, float stars) {
         float y = p.y;
         vec3 c = mix(horizon, top, smoothstep(0.38, 1.0, y));
         // Long thin streaks of cloud, drifting slowly.
@@ -246,7 +246,7 @@ enum MountainsLandscape {
         }
         // The sun or the moon: a disc with an edge a pixel wide. The sun is
         // warmer at its foot; the moon shows its phase, its dark part faint.
-        float edge = max(fwidth(length(toSun)), 0.0008);
+        float edge = max(pix, 0.0008);
         float disc = smoothstep(sun.z + edge, sun.z - edge, length(toSun));
         vec3 face = orb * mix(0.9, 1.05, smoothstep(-sun.z, sun.z, toSun.y));
         if (moon.x > 0.5) {
@@ -259,17 +259,63 @@ enum MountainsLandscape {
         return c;
     }
 
+    // A ridge's colour at a pixel `below` its crest: three colours with
+    // depth, the side facing the sun lighter, strata following the crest,
+    // mist at its foot and the haze of distance.
+    vec3 ridge(float k, float below, float across, float slope, vec2 p, float pix,
+               vec4 sun, vec3 far, vec3 mid, vec3 near, float lit, vec3 mist, vec3 horizon) {
+        float d = depthOf(k);
+        // The side facing the sun is lighter, the other darker: the
+        // crest's slope here, carried a little way down the face.
+        float facing = clamp(slope * clamp((sun.x - p.x) * 3.0, -1.0, 1.0) * 0.9, -1.0, 1.0);
+        vec3 col = d < 0.5 ? mix(far, mid, d * 2.0) : mix(mid, near, d * 2.0 - 1.0);
+        col *= 1.0 + lit * facing * exp(-below * 14.0);
+        // Bands following the crest down: each a little lighter at its
+        // foot, with a crisp line at its top a pixel wide.
+        float width = mix(0.022, 0.05, d);
+        float band = below / width + 0.6 * gnoise1(across * 9.0 + k * 4.0);
+        float f = fract(band);
+        float line = pix / width;
+        float stripe = f * smoothstep(0.0, line * 1.5, f) * smoothstep(1.0, 1.0 - line * 1.5, f);
+        col *= 0.96 + 0.08 * stripe * exp(-below * 3.0);
+        // Mist at its foot, and the haze of distance.
+        float base = footOf(k);
+        col = mix(col, mist, smoothstep(base + 0.12, base - 0.03, p.y) * mix(0.55, 0.25, d));
+        return mix(col, horizon, (1.0 - d) * 0.35);
+    }
+
+    // A ridge's colour right on its crest, for the pixels its edge only
+    // partly covers: as `ridge` there, without the strata a pixel would
+    // not show.
+    vec3 crestTone(float k, float slope, vec2 p, vec4 sun, vec3 far, vec3 mid, vec3 near,
+                   float lit, vec3 mist, vec3 horizon) {
+        float d = depthOf(k);
+        float facing = clamp(slope * clamp((sun.x - p.x) * 3.0, -1.0, 1.0) * 0.9, -1.0, 1.0);
+        vec3 col = d < 0.5 ? mix(far, mid, d * 2.0) : mix(mid, near, d * 2.0 - 1.0);
+        col *= 1.0 + lit * facing;
+        float base = footOf(k);
+        col = mix(col, mist, smoothstep(base + 0.12, base - 0.03, p.y) * mix(0.55, 0.25, d));
+        return mix(col, horizon, (1.0 - d) * 0.35);
+    }
+
     void main() {
         vec2 points = v_tex_coord * u_size;
         vec2 p = points / u_size.y;
         float t = u_t;
+        // A device pixel, in unit height: the width of every edge.
+        float pix = fwidth(p.y);
         vec2 texels = vec2(floor(u_size.x + 2.0 * MARGIN + 0.999), float(RIDGES));
 
-        // The nearest ridge above this pixel, and its profile there.
+        // The nearest ridge whose crest is under this pixel, and the
+        // nearest one whose crest passes just under it: its edge covers
+        // part of the pixel.
         float owner = -1.0;
         float below = 0.0;
         float across = 0.0;
-        vec4 here = vec4(0.0);
+        float slope = 0.0;
+        float edge = -1.0;
+        float edgeGap = 0.0;
+        float edgeSlope = 0.0;
         for (int i = RIDGES - 1; i >= 0; i--) {
             float k = float(i);
             if (owner < 0.0) {
@@ -280,38 +326,39 @@ enum MountainsLandscape {
                 vec4 b = texture2D(u_texture, at.zw);
                 float f = fract(x + MARGIN - 0.5);
                 float h = mix(heightOf(a), heightOf(b), f) + u_look.y * shift / u_size.y;
+                float s = mix(a.b, b.b, f);
                 if (p.y < h) {
                     owner = k;
                     below = h - p.y;
                     across = x / u_size.y;
-                    here = mix(a, b, f);
+                    slope = s;
                 }
+                // The nearest crest passing within 3.2 pixels under it
+                // (a pixel across the edge at the steepest slope it holds). Selects,
+                // not a branch: one here costs a millisecond a frame.
+                bool close = edge < 0.0 && p.y >= h && p.y < h + pix * 3.2;
+                edge = close ? k : edge;
+                edgeGap = close ? p.y - h : edgeGap;
+                edgeSlope = close ? s : edgeSlope;
             }
         }
 
+        slope = (slope * 2.0 - 1.0) * SLOPES;
+        edgeSlope = (edgeSlope * 2.0 - 1.0) * SLOPES;
         vec3 col;
         if (owner < 0.0) {
-            col = sky(p, t, u_top, u_horizon, u_glow, u_sun, u_moon, u_orb, u_stars);
+            col = sky(p, t, pix, u_top, u_horizon, u_glow, u_sun, u_moon, u_orb, u_stars);
         } else {
-            float d = depthOf(owner);
-            // The side facing the sun is lighter, the other darker: the
-            // crest's slope here, carried a little way down the face.
-            float slope = (here.b * 2.0 - 1.0) * SLOPES;
-            float facing = clamp(slope * clamp((u_sun.x - p.x) * 3.0, -1.0, 1.0) * 0.9, -1.0, 1.0);
-            col = d < 0.5 ? mix(u_far, u_mid, d * 2.0) : mix(u_mid, u_near, d * 2.0 - 1.0);
-            col *= 1.0 + u_lit * facing * exp(-below * 14.0);
-            // Bands following the crest down: each a little lighter at its
-            // foot, with a crisp line at its top.
-            float width = mix(0.022, 0.05, d);
-            float band = below / width + 0.6 * gnoise1(across * 9.0 + owner * 4.0);
-            float f = fract(band);
-            float line = fwidth(band);
-            float stripe = f * smoothstep(0.0, line * 1.5, f) * smoothstep(1.0, 1.0 - line * 1.5, f);
-            col *= 0.96 + 0.08 * stripe * exp(-below * 3.0);
-            // Mist at its foot, and the haze of distance.
-            float base = footOf(owner);
-            col = mix(col, u_mist, smoothstep(base + 0.12, base - 0.03, p.y) * mix(0.55, 0.25, d));
-            col = mix(col, u_horizon, (1.0 - d) * 0.35);
+            col = ridge(owner, below, across, slope, p, pix,
+                        u_sun, u_far, u_mid, u_near, u_lit, u_mist, u_horizon);
+        }
+        // How much that crest covers the pixel: all of it on the crest,
+        // fading to none a pixel out across the edge. Pixels inside a
+        // crest are all its own, so the ramp lies outside it.
+        float cover = edge < 0.0 ? 0.0 : 1.0 - edgeGap * inversesqrt(1.0 + edgeSlope * edgeSlope) / pix;
+        if (cover > 0.0) {
+            col = mix(col, crestTone(edge, edgeSlope, p, u_sun, u_far, u_mid, u_near,
+                                     u_lit, u_mist, u_horizon), cover);
         }
 
         // Mist in front of farther ridges: the sheets of every nearer ridge,
