@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Caustics (WebGL shader)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #062a3a; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// A theme drawn by one full-screen fragment shader, like the native Water
+// theme: caustics, a glow around each icon, ripples where the mouse moves.
+// The CPU only passes uniforms (#43).
+const MAX_ICONS = 32, MAX_RIPPLES = 10;
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+
+const vs = `#version 300 es
+in vec2 a_pos;
+void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+const fs = `#version 300 es
+precision highp float;
+uniform vec2 u_size;          // CSS points
+uniform float u_scale;
+uniform float u_t;
+uniform int u_iconCount;
+uniform vec4 u_icons[${MAX_ICONS}];     // x, y, w, h in points, top-left origin
+uniform vec4 u_ripples[${MAX_RIPPLES}]; // x, y, age, strength
+out vec4 o;
+
+float caustic(vec2 p, float t) {
+  vec2 i = p;
+  float c = 1.0;
+  for (int n = 0; n < 4; n++) {
+    float k = t * (1.0 - 3.5 / float(n + 1));
+    i = p + vec2(cos(k - i.x) + sin(k + i.y), sin(k - i.y) + cos(k + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + k) / 0.005), p.y / (cos(i.y + k) / 0.005)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(c, 1.4);
+  return pow(abs(c), 8.0);
+}
+
+void main() {
+  vec2 pt = vec2(gl_FragCoord.x, u_size.y * u_scale - gl_FragCoord.y) / u_scale;
+  vec2 uv = pt / 220.0;
+
+  // Ripples bend the water.
+  for (int r = 0; r < ${MAX_RIPPLES}; r++) {
+    vec4 rp = u_ripples[r];
+    if (rp.w <= 0.0) continue;
+    vec2 d = pt - rp.xy;
+    float dist = length(d);
+    float front = rp.z * 260.0;
+    float ring = exp(-pow((dist - front) / 24.0, 2.0)) * rp.w * exp(-rp.z * 2.0);
+    uv += normalize(d + 0.001) * ring * 0.08;
+  }
+
+  float c = caustic(uv * 6.2831, u_t * 0.35);
+  vec3 deep = vec3(0.02, 0.17, 0.25), shallow = vec3(0.05, 0.42, 0.52);
+  vec3 col = mix(deep, shallow, pt.y / u_size.y * 0.6 + 0.2) + vec3(0.55, 0.85, 0.9) * c * 0.55;
+
+  // A soft light around each icon.
+  for (int i = 0; i < ${MAX_ICONS}; i++) {
+    if (i >= u_iconCount) break;
+    vec4 r = u_icons[i];
+    vec2 q = abs(pt - (r.xy + r.zw * 0.5)) - r.zw * 0.5;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    col += vec3(0.9, 0.8, 0.5) * exp(-max(d, 0.0) / 30.0) * 0.12;
+  }
+  o = vec4(col, 1.0);
+}`;
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vs));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = name => gl.getUniformLocation(prog, name);
+
+function layout() {
+  const scale = devicePixelRatio;
+  canvas.width = innerWidth * scale; canvas.height = innerHeight * scale;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniform2f(U('u_size'), innerWidth, innerHeight);
+  gl.uniform1f(U('u_scale'), scale);
+}
+layout();
+addEventListener('resize', layout);
+
+sway.on('icons', rects => {
+  const data = new Float32Array(MAX_ICONS * 4);
+  rects.slice(0, MAX_ICONS).forEach((r, i) => data.set([r.x, r.y, r.w, r.h], i * 4));
+  gl.uniform4fv(U('u_icons'), data);
+  gl.uniform1i(U('u_iconCount'), Math.min(rects.length, MAX_ICONS));
+});
+
+// A ripple every 40 points the mouse travels.
+const ripples = [];
+let last = null;
+sway.on('pointer', p => {
+  if (!p) { last = null; return; }
+  if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 40) {
+    ripples.push({ x: p.x, y: p.y, age: 0 });
+    if (ripples.length > MAX_RIPPLES) ripples.shift();
+    last = p;
+  }
+});
+
+const rippleData = new Float32Array(MAX_RIPPLES * 4);
+sway.loop((dt, t) => {
+  for (const r of ripples) r.age += dt;
+  while (ripples.length && ripples[0].age > 2.5) ripples.shift();
+  rippleData.fill(0);
+  ripples.forEach((r, i) => rippleData.set([r.x, r.y, r.age, 1], i * 4));
+  gl.uniform4fv(U('u_ripples'), rippleData);
+  gl.uniform1f(U('u_t'), t);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  return ripples.length > 0;
+}, { idleFps: 20 });
+</script>
+</body>
+</html>
