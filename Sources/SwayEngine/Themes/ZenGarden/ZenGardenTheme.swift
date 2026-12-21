@@ -15,7 +15,7 @@ import simd
 /// over the stones' field (`ZenStones`), worked out again only when the
 /// icons move; the CPU only hands it the time and the groove.
 package final class ZenGardenTheme: Theme {
-    package let backgroundColor = NSColor(calibratedRed: 0.84, green: 0.81, blue: 0.75, alpha: 1)
+    package let backgroundColor = NSColor(calibratedRed: 0.75, green: 0.70, blue: 0.62, alpha: 1)
 
     enum Tuning {
         /// The clock starts over after this many seconds (a day), before

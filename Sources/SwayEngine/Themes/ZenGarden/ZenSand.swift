@@ -57,6 +57,37 @@ enum ZenSand {
         return vec2(sqrt(h), -0.5 * TAU * s * 0.5 / max(sqrt(h), 0.15));
     }
 
+    // Smooth noise in -1…1 and its slopes in x and y.
+    vec3 noiseSlope(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        vec2 du = 6.0 * f * (1.0 - f);
+        float a = hash1(i);
+        float b = hash1(i + vec2(1.0, 0.0));
+        float c = hash1(i + vec2(0.0, 1.0));
+        float d = hash1(i + vec2(1.0, 1.0));
+        float k = a - b - c + d;
+        float v = a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y;
+        vec2 g = du * vec2(b - a + k * u.y, c - a + k * u.x);
+        return vec3(v * 2.0 - 1.0, g * 2.0);
+    }
+
+    // One scale of a raked line's wander: amp points over cells of `cell` points.
+    vec3 sweep(vec2 p, float amp, vec2 cell, vec2 at) {
+        vec3 n = noiseSlope(p / cell + at);
+        return amp * vec3(n.x, n.yz / cell);
+    }
+
+    // How far a line wanders up or down, in points, and its slopes: long
+    // sweeps, shorter bends and a hand's tremor, never twice the same; it
+    // varies with y too, so lines come closer and part a little.
+    vec3 wander(vec2 p) {
+        return sweep(p, 16.0, vec2(460.0, 320.0), vec2(3.1, 7.7))
+            + sweep(p, 5.0, vec2(150.0, 120.0), vec2(-4.3, 1.9))
+            + sweep(p, 1.2, vec2(48.0, 60.0), vec2(9.2, -2.6));
+    }
+
     // How a surface tilted by `slope` (height per point) catches the light
     // from the top left: 1 when flat.
     float light(vec2 slope) {
@@ -69,7 +100,7 @@ enum ZenSand {
     vec3 sand(float h, vec2 slope, vec2 p) {
         float grain = hash1(floor(p * 2.0)) - 0.5;
         float mottle = noise1(p / 90.0) - 0.5;
-        vec3 base = vec3(0.86, 0.83, 0.77) * (1.0 + mottle * 0.05 + grain * 0.07);
+        vec3 base = vec3(0.76, 0.72, 0.65) * (1.0 + mottle * 0.07 + grain * 0.07);
         float lit = clamp(light(slope), 0.55, 1.35);
         vec3 col = base * mix(0.91, 1.0, h) * lit;
         // The shaded sides lean cool, the lit ones warm.
@@ -121,11 +152,12 @@ enum ZenSand {
         float d = mix(LOW, HIGH, f.r);
         vec2 away = f.gb * 2.0 - 1.0;
 
-        // Straight lines across, wavering a little as a hand rakes them.
-        float wob = 5.0 * sin(p.x * 0.0041 + 1.3) + 2.5 * sin(p.x * 0.013 + p.y * 0.003);
-        float wobX = 5.0 * 0.0041 * cos(p.x * 0.0041 + 1.3) + 2.5 * 0.013 * cos(p.x * 0.013 + p.y * 0.003);
-        vec2 line = furrow((p.y + wob) / S);
-        vec2 lineSlope = line.y * vec2(wobX, 1.0) / S;
+        // Lines across, wandering as a hand rakes them.
+        vec3 wob = wander(p);
+        vec2 line = furrow((p.y + wob.x) / S);
+        // Raked deeper here, shallower there.
+        float press = 0.7 + 0.6 * noise1(p / 170.0 + 11.0);
+        vec2 lineSlope = line.y * vec2(wob.y, 1.0 + wob.z) / S * press;
         // Rings around the stones, from the moss out; the lines stop at the last.
         vec2 ring = furrow((d - MOSS) / S);
         vec2 ringSlope = ring.y * away / S;

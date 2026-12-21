@@ -120,7 +120,7 @@ extension ThemeKind {
         case .meadow: Color(red: 0.55, green: 0.78, blue: 0.92)
         case .ocean: Color(red: 0.05, green: 0.25, blue: 0.45)
         case .mountains: Color(red: 0.55, green: 0.62, blue: 0.82)
-        case .zenGarden: Color(red: 0.84, green: 0.81, blue: 0.75)
+        case .zenGarden: Color(red: 0.75, green: 0.70, blue: 0.62)
         }
     }
 }
