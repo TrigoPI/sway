@@ -1,16 +1,15 @@
 import AppKit
 import SpriteKit
 
-/// The Mountains' shooting stars: at night, now and then a streak darts
-/// down across the upper sky and fades. How often follows `welcome`, which
-/// the theme sets from the stars that are out: none by day.
+/// Smooth shooting stars (the Mountains', the Aurora's): now and then a
+/// streak darts down across the upper sky and fades. How often follows
+/// `welcome`, which the theme sets from the stars that are out.
 ///
 /// A streak is one sprite, its tail drawn once as a smooth gradient, added
 /// to the sky so it glows. It is the one thing here that asks for the full
 /// frame rate, for the under a second it lasts.
-final class MountainsShootingStars {
+final class SmoothShootingStars {
     enum Tuning {
-        static let seed: UInt64 = 0x5_7A26
         /// Seconds between two when they are most welcome.
         static let interval: ClosedRange<CGFloat> = 30...100
         /// Where one starts, in unit height.
@@ -35,9 +34,13 @@ final class MountainsShootingStars {
     private var life: CGFloat = 0
     private var out = false
     private var due: CGFloat = 0
-    private var random = SeededRandom(seed: Tuning.seed ^ MountainsTheme.eventSeed)
+    private var random: SeededRandom
     /// How welcome they are, 0 (none) to 1.
     var welcome: CGFloat = 0
+
+    init(seed: UInt64) {
+        random = SeededRandom(seed: seed)
+    }
 
     func build(in parent: SKNode, size: CGSize, zPosition: CGFloat) {
         self.size = size
