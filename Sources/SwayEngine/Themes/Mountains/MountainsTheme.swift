@@ -12,6 +12,9 @@ import simd
 /// clock like the Ocean's (`SunClock`, `MountainsPalette`): the real sun
 /// at the place given for the weather, else fixed hours; never Location
 /// Services. The ridges shift a little with the mouse, the nearer the more.
+/// Now and then a flock of birds crosses the sky by day
+/// (`MountainsBirds`), a shooting star at night (`MountainsShootingStars`);
+/// `SWAY_MOUNTAINS_EVENT=birds|shootingStar` sends one at launch.
 package final class MountainsTheme: Theme {
     package let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
 
@@ -52,6 +55,12 @@ package final class MountainsTheme: Theme {
         static let parallaxRest: CGFloat = 0.1
     }
 
+    /// Mixed into the events' seeds: the launch's time, so each launch
+    /// draws its own, or 0 while `SWAY_TIME` fixes the clock, so a check
+    /// sees the same each time.
+    static let eventSeed: UInt64 = ProcessInfo.processInfo.environment["SWAY_TIME"] != nil
+        ? 0 : UInt64(Date().timeIntervalSince1970)
+
     /// Where the sun is; set its coordinate for the real sun there.
     package var clock = SunClock()
 
@@ -64,6 +73,8 @@ package final class MountainsTheme: Theme {
     /// The ridges' shift for the mouse, in points, and the last one written.
     private var look = CGVector.zero
     private var lookWritten = CGVector.zero
+    private let birds = MountainsBirds()
+    private let shootingStars = MountainsShootingStars()
 
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private let lookUniform = SKUniform(name: "u_look", vectorFloat2: vector_float2(0, 0))
@@ -95,7 +106,14 @@ package final class MountainsTheme: Theme {
             sunUniform, moonUniform, orbUniform,
         ])
         scene.addChild(land)
+        birds.build(in: scene, size: size, zPosition: 1)
+        shootingStars.build(in: scene, size: size, zPosition: 0)
         lookAtTheSun()
+        switch ProcessInfo.processInfo.environment["SWAY_MOUNTAINS_EVENT"] {
+        case "birds": birds.fly()
+        case "shootingStar": shootingStars.shoot()
+        default: break
+        }
     }
 
     package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
@@ -103,7 +121,10 @@ package final class MountainsTheme: Theme {
         drift = (drift + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(drift * Tuning.driftSpeed)
         followTheSun(time: time)
-        return follow(mouse, dt: dt)
+        birds.update(dt: dt)
+        let shooting = shootingStars.update(dt: dt)
+        let shifting = follow(mouse, dt: dt)
+        return shooting || shifting
     }
 
     // MARK: - Parallax
@@ -170,7 +191,12 @@ package final class MountainsTheme: Theme {
             mistUniform.vectorFloat3Value = new.mist
             litUniform.floatValue = new.lit
             starsUniform.floatValue = new.stars
+            // Dark against the sky, a little lighter than the nearest hills.
+            let tint = new.near * 0.8 + new.top * 0.08
+            birds.setTint(NSColor(calibratedRed: CGFloat(tint.x), green: CGFloat(tint.y), blue: CGFloat(tint.z), alpha: 1))
         }
+        birds.welcome = sun.elevation > 1 ? 1 : 0
+        shootingStars.welcome = new.stars > 0.6 ? CGFloat(new.stars) : 0
         let newOrb = Self.orb(sun, date: date, aspect: Float(size.width / max(size.height, 1)))
         if let orb, simd_reduce_max(simd_abs(orb.sun - newOrb.sun)) < 0.0002,
            simd_reduce_max(simd_abs(orb.moon - newOrb.moon)) < 0.002,
