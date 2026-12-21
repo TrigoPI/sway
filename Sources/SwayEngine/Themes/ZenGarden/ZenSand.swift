@@ -86,10 +86,10 @@ enum ZenSand {
         // Darker where it meets the moss.
         lit *= mix(0.7, 1.0, smoothstep(0.0, 6.0, inside));
         float n = noise1(p / 16.0) * 0.6 + noise1(p / 5.0) * 0.4;
-        float speck = hash1(floor(p * 0.9));
+        float speck = noise1(p * 0.8) * 0.75 + noise1(p * 1.9 + 3.1) * 0.25;
         vec3 granite = vec3(0.52, 0.51, 0.49) * (0.8 + 0.35 * n);
-        granite = mix(granite, vec3(0.80, 0.79, 0.76), step(0.93, speck) * 0.6);
-        granite = mix(granite, vec3(0.20, 0.20, 0.21), step(speck, 0.05) * 0.5);
+        granite = mix(granite, vec3(0.80, 0.79, 0.76), smoothstep(0.78, 0.86, speck) * 0.5);
+        granite = mix(granite, vec3(0.20, 0.20, 0.21), (1.0 - smoothstep(0.14, 0.22, speck)) * 0.45);
         float lichen = smoothstep(0.6, 0.8, noise1(p / 11.0 + 7.0) * 0.8 + noise1(p / 3.0) * 0.2);
         granite = mix(granite, vec3(0.62, 0.64, 0.50), lichen * 0.4);
         return granite * lit;
