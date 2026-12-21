@@ -11,6 +11,8 @@ your desktop icons. Sway runs from the menu bar; pick its look under
   that echo off your icons.
 - **Mountains** — a pastel mountain range with mist drifting in its valleys,
   under the sky of your time of day; it shifts gently with the mouse.
+- **Aurora** — northern lights waving over a still lake at night; the mouse
+  leaves rings on the water.
 - **Zen Garden** — raked sand seen from above, your icons as its stones in
   rings of furrows; the mouse rakes a groove that fills in slowly, and now
   and then a maple leaf falls.
