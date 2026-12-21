@@ -1,0 +1,309 @@
+import Foundation
+import SpriteKit
+
+/// The Mountains theme's landscape: its ridges' profiles, worked out once,
+/// and the shader that draws everything from them in one pass.
+///
+/// Ridges stand one behind the other, from the far ones near the horizon
+/// (sharp peaks, faded towards the sky's colour) to rolling hills in front
+/// (large, rounded, deep). A pixel takes the colour of the nearest ridge
+/// above it. Inside a ridge, bands follow its crest down (strata), the side
+/// facing the sun is lighter, and mist gathers at its foot. Sheets of mist
+/// lie in the valleys in front of farther ridges; the sky behind has a
+/// gradient, streaks and the sun.
+///
+/// Heights are in units of the screen's height, from its bottom, y up.
+enum MountainsLandscape {
+    /// How many ridges, far to near. Must match `RIDGES` in the shader.
+    static let ridges = 9
+    /// How far past each side of the screen the profiles reach, in points,
+    /// so the parallax never runs off them. Must match `MARGIN`.
+    static let margin: CGFloat = 80
+
+    // MARK: - Profiles
+
+    /// Each ridge's crest across the screen, one texel a point, one row a
+    /// ridge (the farthest first): its height in 16 bits (r high, g low,
+    /// over `heightRange`) and its slope (b, over ±`slopeRange`). Alpha
+    /// stays opaque: SpriteKit takes the data as premultiplied, and would
+    /// scale the rest by it.
+    static func profiles(size: CGSize) -> SKTexture {
+        let columns = Int((size.width + 2 * margin).rounded(.up))
+        var bytes = [UInt8](repeating: 0, count: columns * ridges * 4)
+        let height = Double(size.height)
+        let span = heightRange.upperBound - heightRange.lowerBound
+        for ridge in 0..<ridges {
+            for column in 0..<columns {
+                let x = (Double(column) + 0.5 - Double(margin)) / height
+                let h = crest(ridge, x)
+                let e = 0.5 / height
+                let slope = (crest(ridge, x + e) - crest(ridge, x - e)) / (2 * e)
+                let v = min(max((h - heightRange.lowerBound) / span, 0), 1) * 255
+                let high = min(v.rounded(.down), 255)
+                let i = (ridge * columns + column) * 4
+                bytes[i] = UInt8(high)
+                bytes[i + 1] = UInt8(min(((v - high) * 255).rounded(), 255))
+                bytes[i + 2] = byte(slope / slopeRange * 0.5 + 0.5)
+                bytes[i + 3] = 255
+            }
+        }
+        let texture = SKTexture(data: Data(bytes), size: CGSize(width: columns, height: ridges))
+        texture.filteringMode = .nearest
+        return texture
+    }
+
+    /// The heights and slopes the profiles can hold. Must match `LOW`,
+    /// `SPAN` and `SLOPES`.
+    static let heightRange = -0.3...1.2
+    static let slopeRange = 3.0
+
+    private static func byte(_ unit: Double) -> UInt8 {
+        UInt8((min(max(unit, 0), 1) * 255).rounded())
+    }
+
+    /// Where ridge k stands: 0 the farthest, 1 the nearest.
+    static func depth(_ ridge: Int) -> Double { Double(ridge) / Double(ridges - 1) }
+
+    /// The foot of ridge k, in screen heights. Must match `footOf`.
+    static func foot(_ ridge: Int) -> Double {
+        let d = depth(ridge)
+        return mix(0.40, 0.02, d * (1.15 - 0.15 * d))
+    }
+
+    /// Ridge k's crest at x (in screen heights): far ridges are rows of
+    /// peaks with straight sides rising and falling with a broader massif;
+    /// near ones are rolling hills.
+    static func crest(_ ridge: Int, _ x: Double) -> Double {
+        let d = depth(ridge)
+        let seed = Double(ridge) * 17.31 + 3.7
+        let fx = x * mix(2.2, 1.0, d) + seed
+        let detail = 0.06 * gnoise(fx * 3.7 + 5.1) + 0.025 * gnoise(fx * 8.3 + 9.7)
+        let massif = 0.75 + 1.0 * gnoise(fx * 0.4 + 2.3)
+        let peaks = massif * cones(fx, seed: seed) + detail
+        let hills = 0.5 + 1.2 * gnoise(fx) + 0.5 * gnoise(fx * 0.45 + 2.3) + detail * 0.5
+        let shape = mix(peaks, hills, smoothstep(0.45, 0.95, d))
+        let height = mix(0.24, 0.30, d * d) * (0.85 + 0.3 * hash(seed))
+        return foot(ridge) + height * shape
+    }
+
+    /// A row of peaks: one cone a cell, at a random place, height and
+    /// steepness, its tip slightly rounded, joined to its neighbours by a
+    /// soft maximum that rounds the valleys.
+    static func cones(_ x: Double, seed: Double) -> Double {
+        let cell = x.rounded(.down)
+        var h = -4.0
+        for j in -1...1 {
+            let c = cell + Double(j)
+            let at = c + 0.15 + 0.7 * hash(c * 1.7 + seed)
+            let top = 0.3 + 0.7 * hash(c * 3.1 + seed + 1)
+            let steep = 1.1 + 0.9 * hash(c * 5.3 + seed + 2)
+            let v = top - ((x - at) * (x - at) + 0.0012).squareRoot() * steep
+            let k = 0.12
+            let m = max(k - abs(h - v), 0) / k
+            h = max(h, v) + m * m * k * 0.25
+        }
+        return h
+    }
+
+    static func hash(_ n: Double) -> Double {
+        let v = sin(n * 127.1 + 311.7) * 43758.5453
+        return v - v.rounded(.down)
+    }
+
+    /// Gradient noise in 1D, about -0.5 … 0.5, smooth to the second derivative.
+    static func gnoise(_ x: Double) -> Double {
+        let i = x.rounded(.down)
+        let f = x - i
+        let u = f * f * f * (f * (f * 6 - 15) + 10)
+        let g0 = hash(i) * 2 - 1
+        let g1 = hash(i + 1) * 2 - 1
+        return mix(g0 * f, g1 * (f - 1), u)
+    }
+
+    private static func mix(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
+
+    // MARK: - Shader
+
+    /// u_texture: the profiles. u_size: the screen, in points. u_t: the
+    /// scene's slow time. u_look: the parallax, in points, for the nearest
+    /// ridge. u_top, u_horizon: the sky at the top and at the horizon.
+    /// u_glow: the light around the sun (rgb, w its strength). u_far,
+    /// u_mid, u_near: the farthest, middle and nearest ridges. u_mist: the
+    /// mist. u_lit: how much the sunny side lightens. u_sun: where the sun
+    /// is (xy, in screen heights), its radius (z) and how much of it shows
+    /// (w).
+    static let source = """
+    #define RIDGES 9
+    #define MARGIN 80.0
+    #define LOW -0.3
+    #define SPAN 1.5
+    #define SLOPES 3.0
+
+    float hash1(float n) {
+        return fract(sin(n * 127.1 + 311.7) * 43758.5453);
+    }
+    // Gradient noise in 1D, about -0.5 … 0.5.
+    float gnoise1(float x) {
+        float i = floor(x);
+        float f = x - i;
+        float u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return mix((hash1(i) * 2.0 - 1.0) * f, (hash1(i + 1.0) * 2.0 - 1.0) * (f - 1.0), u);
+    }
+
+    float hash2(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+
+    // Value noise in 2D, 0 … 1.
+    float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = p - i;
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+
+    float depthOf(float k) {
+        return k / float(RIDGES - 1);
+    }
+    // Ridge k's foot: lower the nearer, closer together far away. A
+    // polynomial, not a power: it is worked out for every sheet of mist.
+    float footOf(float k) {
+        float d = depthOf(k);
+        return mix(0.40, 0.02, d * (1.15 - 0.15 * d));
+    }
+    // How far a ridge moves with the parallax, from 0 (the horizon) to 1.
+    float parallaxOf(float k) {
+        float d = depthOf(k);
+        return d * d;
+    }
+
+    // Where to read ridge k's profile at x points from the screen's left
+    // edge: the centres of the two texels around it (xy, zw).
+    vec4 profileAt(float k, float x, vec2 texels) {
+        float i = floor(x + MARGIN - 0.5);
+        float v = (k + 0.5) / texels.y;
+        return vec4((i + 0.5) / texels.x, v, (i + 1.5) / texels.x, v);
+    }
+    float heightOf(vec4 texel) {
+        return LOW + SPAN * (texel.r * 255.0 + texel.g) / 255.0;
+    }
+
+    // The mist lying in front of ridge k, over what is behind it: a sheet
+    // at a fixed height above its foot, thinning upwards, in puffs. The
+    // puffs come from two noises read once a pixel (puffs), each sheet
+    // mixing them its own way: a noise a sheet would cost twice the GPU.
+    float mistIn(float k, vec2 p, vec2 puffs) {
+        float d = depthOf(k);
+        float base = footOf(k);
+        float top = base + mix(0.10, 0.16, d);
+        // Linear ramps, squared: smoothsteps here cost a tenth of the frame.
+        float sheet = clamp((top - p.y) / 0.07, 0.0, 1.0) * clamp((p.y - base + 0.02) / 0.07, 0.0, 1.0);
+        sheet *= sheet;
+        float puff = mix(puffs.x, puffs.y, fract(k * 0.618));
+        return sheet * (0.35 + 0.45 * puff) * mix(1.0, 0.45, d * d);
+    }
+
+    // The sky (SpriteKit hands uniforms to main only, so they come as
+    // arguments): top and horizon colours, the glow and the sun as the
+    // uniforms of the same names.
+    vec3 sky(vec2 p, float t, vec3 top, vec3 horizon, vec4 glowColor, vec4 sun) {
+        float y = p.y;
+        vec3 c = mix(horizon, top, smoothstep(0.38, 1.0, y));
+        // Long thin streaks of cloud, drifting slowly.
+        if (y > 0.42) {
+            float streak = vnoise(vec2(p.x * 1.4 - t * 0.25, y * 22.0))
+                         * vnoise(vec2(p.x * 0.5 + t * 0.1, y * 7.0 + 3.0));
+            c += (glowColor.rgb * 0.5 + 0.12) * smoothstep(0.25, 0.75, streak) * 0.22 * smoothstep(0.42, 0.62, y);
+        }
+        // The light around the sun, wider along the horizon.
+        vec2 toSun = p - sun.xy;
+        float glow = exp(-length(toSun * vec2(0.55, 1.6)) * 3.2);
+        c += glowColor.rgb * glowColor.w * glow;
+        // The sun: a disc with an edge a pixel wide, warmer at its foot.
+        float edge = max(fwidth(length(toSun)), 0.0008);
+        float disc = smoothstep(sun.z + edge, sun.z - edge, length(toSun));
+        vec3 sunColor = mix(vec3(1.0, 0.86, 0.78), vec3(1.0, 0.97, 0.90), smoothstep(-sun.z, sun.z, toSun.y));
+        c = mix(c, sunColor, disc * sun.w);
+        return c;
+    }
+
+    void main() {
+        vec2 points = v_tex_coord * u_size;
+        vec2 p = points / u_size.y;
+        float t = u_t;
+        vec2 texels = vec2(floor(u_size.x + 2.0 * MARGIN + 0.999), float(RIDGES));
+
+        // The nearest ridge above this pixel, and its profile there.
+        float owner = -1.0;
+        float below = 0.0;
+        vec4 here = vec4(0.0);
+        for (int i = RIDGES - 1; i >= 0; i--) {
+            float k = float(i);
+            if (owner < 0.0) {
+                float shift = parallaxOf(k);
+                float x = points.x + u_look.x * shift;
+                vec4 at = profileAt(k, x, texels);
+                vec4 a = texture2D(u_texture, at.xy);
+                vec4 b = texture2D(u_texture, at.zw);
+                float f = fract(x + MARGIN - 0.5);
+                float h = mix(heightOf(a), heightOf(b), f) + u_look.y * shift / u_size.y;
+                if (p.y < h) {
+                    owner = k;
+                    below = h - p.y;
+                    here = mix(a, b, f);
+                }
+            }
+        }
+
+        vec3 col;
+        if (owner < 0.0) {
+            col = sky(p, t, u_top, u_horizon, u_glow, u_sun);
+        } else {
+            float d = depthOf(owner);
+            // The side facing the sun is lighter, the other darker: the
+            // crest's slope here, carried a little way down the face.
+            float slope = (here.b * 2.0 - 1.0) * SLOPES;
+            float facing = clamp(slope * clamp((u_sun.x - p.x) * 3.0, -1.0, 1.0) * 0.9, -1.0, 1.0);
+            col = d < 0.5 ? mix(u_far, u_mid, d * 2.0) : mix(u_mid, u_near, d * 2.0 - 1.0);
+            col *= 1.0 + u_lit * facing * exp(-below * 14.0);
+            // Bands following the crest down: each a little lighter at its
+            // foot, with a crisp line at its top.
+            float width = mix(0.022, 0.05, d);
+            float band = below / width + 0.6 * gnoise1(p.x * 9.0 + owner * 4.0);
+            float f = fract(band);
+            float line = fwidth(band);
+            float stripe = f * smoothstep(0.0, line * 1.5, f) * smoothstep(1.0, 1.0 - line * 1.5, f);
+            col *= 0.96 + 0.08 * stripe * exp(-below * 3.0);
+            // Mist at its foot, and the haze of distance.
+            float base = footOf(owner);
+            col = mix(col, u_mist, smoothstep(base + 0.12, base - 0.03, p.y) * mix(0.55, 0.25, d));
+            col = mix(col, u_horizon, (1.0 - d) * 0.35);
+        }
+
+        // Mist in front of farther ridges: the sheets of every nearer ridge,
+        // whose crest this pixel is above.
+        vec2 puffs = vec2(0.5);
+        if (p.y < footOf(owner + 1.0) + 0.17) {
+            puffs = vec2(vnoise(vec2(p.x * 3.0 + t * 0.6, p.y * 9.0)),
+                         vnoise(vec2(p.x * 5.0 - t * 0.9 + 7.0, p.y * 16.0 + 3.0)));
+        }
+        // Over the same colour, the sheets add up to one mix: what each
+        // lets through, multiplied. None reaches above the highest sheet.
+        if (p.y < footOf(0.0) + 0.17) {
+            float through = 1.0;
+            for (int i = 0; i < RIDGES; i++) {
+                float k = float(i);
+                if (k > owner) {
+                    through *= 1.0 - mistIn(k, p, puffs) * 0.85;
+                }
+            }
+            col = mix(u_mist, col, through);
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+    }
+    """
+}
