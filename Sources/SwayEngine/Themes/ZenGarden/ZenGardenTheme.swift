@@ -1,0 +1,62 @@
+import AppKit
+import SpriteKit
+import simd
+
+/// A zen garden seen from above, at the screen's full resolution: raked
+/// sand in parallel lines, and the desktop icons as its stones, each in a
+/// bed of moss with rings raked around it; a few stones of the garden's
+/// own where no icon is. The shade of leaves drifts over a corner.
+///
+/// One full-screen sprite draws it all with a fragment shader (`ZenSand`)
+/// over the stones' field (`ZenStones`), worked out again only when the
+/// icons move; the CPU only hands it the time.
+package final class ZenGardenTheme: Theme {
+    package let backgroundColor = NSColor(calibratedRed: 0.84, green: 0.81, blue: 0.75, alpha: 1)
+
+    enum Tuning {
+        /// The clock starts over after this many seconds (a day), before
+        /// the shader's float time loses the precision its noise needs.
+        static let clockWrap: Double = 86_400
+    }
+
+    private var size: CGSize = .zero
+    private var garden: SKSpriteNode?
+    private var stones: [ZenStones.Stone]?
+    /// Starts somewhere else each time, so each launch shows other shade.
+    private var clock = Double.random(in: 0..<3_600)
+
+    private let timeUniform = SKUniform(name: "u_t", float: 0)
+
+    package init() {}
+
+    package func build(in scene: SKScene) {
+        size = scene.size
+        let sprite = SKSpriteNode(color: .black, size: size)
+        sprite.anchorPoint = .zero
+        sprite.position = .zero
+        sprite.zPosition = -1
+        sprite.shader = SKShader(source: ZenSand.source, uniforms: [
+            SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
+            timeUniform,
+        ])
+        scene.addChild(sprite)
+        garden = sprite
+        layOut(icons: [])
+    }
+
+    package func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?, obstacles: [CGRect]) -> Bool {
+        clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
+        timeUniform.floatValue = Float(clock)
+        layOut(icons: obstacles)
+        return false
+    }
+
+    /// Lays the stones out again, and works out their field, if they moved.
+    private func layOut(icons: [CGRect]) {
+        let placed = ZenStones.stones(icons: icons, in: size)
+        guard placed != stones, let garden else { return }
+        stones = placed
+        garden.texture = ZenStones.field(for: placed, size: size)
+        garden.size = size
+    }
+}

@@ -89,6 +89,8 @@ extension ThemeKind {
             "The open sea from below: schools of fish that scatter from your mouse, swaying kelp, passing sharks, and glowing life at night."
         case .mountains:
             "A pastel mountain range fading into the distance, mist drifting in its valleys, under the sky of your time of day."
+        case .zenGarden:
+            "Raked sand seen from above, your icons as its stones in rings of furrows, a groove where your mouse passes, and maple leaves falling now and then."
         }
     }
 
@@ -103,6 +105,7 @@ extension ThemeKind {
         case .meadow: ["Pixel art", "Real weather", "Day and night"]
         case .ocean: ["Pixel art", "Day and night", "Fish"]
         case .mountains: ["Calm", "Day and night", "Mist"]
+        case .zenGarden: ["Calm", "Icons", "Mouse"]
         }
     }
 
@@ -117,6 +120,7 @@ extension ThemeKind {
         case .meadow: Color(red: 0.55, green: 0.78, blue: 0.92)
         case .ocean: Color(red: 0.05, green: 0.25, blue: 0.45)
         case .mountains: Color(red: 0.55, green: 0.62, blue: 0.82)
+        case .zenGarden: Color(red: 0.84, green: 0.81, blue: 0.75)
         }
     }
 }
