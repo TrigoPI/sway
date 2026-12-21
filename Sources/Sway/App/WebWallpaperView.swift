@@ -7,7 +7,7 @@ import WebKit
 /// events of its own.
 ///
 /// Prototype (#43): set `SWAY_WEB_THEME=/path/to/index.html`.
-final class WebWallpaperView: NSView, WKScriptMessageHandler {
+final class WebWallpaperView: NSView, WKScriptMessageHandler, WKNavigationDelegate {
     /// The page to show instead of the theme, from `SWAY_WEB_THEME`.
     static let pageURL: URL? = ProcessInfo.processInfo.environment["SWAY_WEB_THEME"]
         .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
@@ -33,6 +33,7 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler {
 
         controller.add(WeakHandler(self), name: "sway")
         webView.autoresizingMask = [.width, .height]
+        webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
         addSubview(webView)
 
@@ -107,6 +108,15 @@ final class WebWallpaperView: NSView, WKScriptMessageHandler {
     private func emit(_ event: String, _ json: String) {
         sent[event] = json
         webView.evaluateJavaScript("window.sway && sway._emit('\(event)', \(json))")
+    }
+
+    // MARK: - Navigation
+
+    /// The page's process can end (memory pressure, a crash): load it again,
+    /// or the wallpaper stays blank.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("Sway: web theme process ended, reloading")
+        webView.reload()
     }
 
     // MARK: - From the page
