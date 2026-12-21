@@ -11,7 +11,7 @@ import simd
 /// the sky's streaks drift on a slow clock. The light follows the Mac's
 /// clock like the Ocean's (`SunClock`, `MountainsPalette`): the real sun
 /// at the place given for the weather, else fixed hours; never Location
-/// Services.
+/// Services. The ridges shift a little with the mouse, the nearer the more.
 package final class MountainsTheme: Theme {
     package let backgroundColor = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
 
@@ -41,6 +41,15 @@ package final class MountainsTheme: Theme {
         static let sunLow = SIMD3<Float>(1.0, 0.84, 0.74)
         static let sunHigh = SIMD3<Float>(1.0, 0.98, 0.92)
         static let moon = SIMD3<Float>(0.95, 0.93, 0.86)
+        /// How far the nearest hills shift with the mouse at a screen's
+        /// edge, in points, across and up; farther ridges shift less (the
+        /// shader's `parallaxOf`). Under `MountainsLandscape.margin`.
+        static let parallax = CGVector(dx: 36, dy: 10)
+        /// How fast the shift catches up with the mouse, per second.
+        static let parallaxEase: CGFloat = 2.5
+        /// The shift stops being written, and the frame rate drops, once
+        /// it is this close to where it is going, in points.
+        static let parallaxRest: CGFloat = 0.1
     }
 
     /// Where the sun is; set its coordinate for the real sun there.
@@ -52,6 +61,9 @@ package final class MountainsTheme: Theme {
     private var palette: MountainsPalette?
     private var orb: (sun: SIMD4<Float>, moon: SIMD4<Float>, color: SIMD3<Float>)?
     private var nextPaletteCheck: CGFloat?
+    /// The ridges' shift for the mouse, in points, and the last one written.
+    private var look = CGVector.zero
+    private var lookWritten = CGVector.zero
 
     private let timeUniform = SKUniform(name: "u_t", float: 0)
     private let lookUniform = SKUniform(name: "u_look", vectorFloat2: vector_float2(0, 0))
@@ -91,7 +103,40 @@ package final class MountainsTheme: Theme {
         drift = (drift + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(drift * Tuning.driftSpeed)
         followTheSun(time: time)
-        return false
+        return follow(mouse, dt: dt)
+    }
+
+    // MARK: - Parallax
+
+    /// Eases the ridges' shift towards where the mouse puts it (none while
+    /// the mouse is on another screen). Asks for the full frame rate only
+    /// while the shift is still on its way.
+    private func follow(_ mouse: CGPoint?, dt: CGFloat) -> Bool {
+        var target = CGVector.zero
+        if let mouse, size.width > 0, size.height > 0 {
+            let x = min(max(mouse.x / size.width, 0), 1) * 2 - 1
+            let y = min(max(mouse.y / size.height, 0), 1) * 2 - 1
+            target = CGVector(dx: x * Tuning.parallax.dx, dy: -y * Tuning.parallax.dy)
+        }
+        let gap = CGVector(dx: target.dx - look.dx, dy: target.dy - look.dy)
+        guard abs(gap.dx) > Tuning.parallaxRest || abs(gap.dy) > Tuning.parallaxRest else {
+            if look != target {
+                look = target
+                write(look)
+            }
+            return false
+        }
+        let step = 1 - exp(-Tuning.parallaxEase * dt)
+        look.dx += gap.dx * step
+        look.dy += gap.dy * step
+        write(look)
+        return true
+    }
+
+    private func write(_ shift: CGVector) {
+        guard abs(shift.dx - lookWritten.dx) > 0.02 || abs(shift.dy - lookWritten.dy) > 0.02 || shift == .zero else { return }
+        lookWritten = shift
+        lookUniform.vectorFloat2Value = vector_float2(Float(shift.dx), Float(shift.dy))
     }
 
     // MARK: - Time of day

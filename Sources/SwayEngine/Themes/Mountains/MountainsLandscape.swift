@@ -268,6 +268,7 @@ enum MountainsLandscape {
         // The nearest ridge above this pixel, and its profile there.
         float owner = -1.0;
         float below = 0.0;
+        float across = 0.0;
         vec4 here = vec4(0.0);
         for (int i = RIDGES - 1; i >= 0; i--) {
             float k = float(i);
@@ -282,6 +283,7 @@ enum MountainsLandscape {
                 if (p.y < h) {
                     owner = k;
                     below = h - p.y;
+                    across = x / u_size.y;
                     here = mix(a, b, f);
                 }
             }
@@ -301,7 +303,7 @@ enum MountainsLandscape {
             // Bands following the crest down: each a little lighter at its
             // foot, with a crisp line at its top.
             float width = mix(0.022, 0.05, d);
-            float band = below / width + 0.6 * gnoise1(p.x * 9.0 + owner * 4.0);
+            float band = below / width + 0.6 * gnoise1(across * 9.0 + owner * 4.0);
             float f = fract(band);
             float line = fwidth(band);
             float stripe = f * smoothstep(0.0, line * 1.5, f) * smoothstep(1.0, 1.0 - line * 1.5, f);
