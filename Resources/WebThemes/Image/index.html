@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Image</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  /* Shown until an image is found: drop background.jpg (or .png, .heic,
+     .webp) next to this file, then Reload Themes in Sway's menu. */
+  body { background: linear-gradient(160deg, #1d2b4a, #4a3a6b 55%, #c47a6a); }
+  img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+</style>
+</head>
+<body>
+<img id="picture" alt="">
+<script>
+// A still picture: nothing is drawn after it loads, so it costs next to
+// nothing. Edit object-fit above (cover, contain) to change how it fills.
+const names = ['background.jpg', 'background.jpeg', 'background.png', 'background.heic', 'background.webp'];
+const picture = document.getElementById('picture');
+let next = 0;
+picture.onload = () => { picture.style.display = 'block'; };
+picture.onerror = () => { if (next < names.length) picture.src = names[next++]; };
+picture.onerror();
+</script>
+</body>
+</html>

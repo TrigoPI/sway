@@ -65,6 +65,28 @@ enum WebThemeLibrary {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private static let installedTemplatesKey = "webTemplatesInstalled"
+
+    /// Copies the themes bundled with the app (`Resources/WebThemes`) into
+    /// the themes folder, each once: one the user deleted stays deleted, and
+    /// one they edited is never overwritten.
+    static func installTemplates() {
+        guard let bundled = Bundle.main.url(forResource: "WebThemes", withExtension: nil),
+              let templates = try? FileManager.default.contentsOfDirectory(
+                at: bundled, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+              ) else { return }
+        ensureFolder()
+        var installed = Set(UserDefaults.standard.stringArray(forKey: installedTemplatesKey) ?? [])
+        for template in templates where !installed.contains(template.lastPathComponent) {
+            let destination = folder.appendingPathComponent(template.lastPathComponent, isDirectory: true)
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                try? FileManager.default.copyItem(at: template, to: destination)
+            }
+            installed.insert(template.lastPathComponent)
+        }
+        UserDefaults.standard.set(installed.sorted(), forKey: installedTemplatesKey)
+    }
+
     static func theme(id: String) -> WebTheme? {
         WebTheme(folder: folder.appendingPathComponent(id, isDirectory: true))
     }

@@ -9,13 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let iconTracker = DesktopIconTracker()
     private var iconFrames: [CGRect] = []
     private var showsIconAreas = false
-    private var aesthetic = Aesthetic.saved
+    /// Read once the bundled web themes are installed, so one saved is found.
+    private var aesthetic = Aesthetic.native(.dots)
     private var themeItem: NSMenuItem!
     private let weather = WeatherController()
     private var weatherItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        WebThemeLibrary.ensureFolder()
+        WebThemeLibrary.installTemplates()
+        aesthetic = .saved
         setUpStatusItem()
         weather.onChange = { [weak self] in
             guard let self else { return }

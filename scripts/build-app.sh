@@ -27,6 +27,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Sway"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The web themes installed into the themes folder at first launch.
+cp -R Resources/WebThemes "$APP/Contents/Resources/WebThemes"
 codesign --force --sign - "$APP"
 
 # ditto keeps the bundle's signature and metadata intact, unlike zip.
