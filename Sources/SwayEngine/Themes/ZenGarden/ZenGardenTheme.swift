@@ -5,11 +5,13 @@ import simd
 /// A zen garden seen from above, at the screen's full resolution: raked
 /// sand in parallel lines, and the desktop icons as its stones, each in a
 /// bed of moss with rings raked around it; a few stones of the garden's
-/// own where no icon is. The shade of leaves drifts over a corner.
+/// own where no icon is. The shade of leaves drifts over a corner. The
+/// mouse rakes a groove through the sand that fills in slowly (`ZenRake`);
+/// only raking keeps the full frame rate.
 ///
 /// One full-screen sprite draws it all with a fragment shader (`ZenSand`)
 /// over the stones' field (`ZenStones`), worked out again only when the
-/// icons move; the CPU only hands it the time.
+/// icons move; the CPU only hands it the time and the groove.
 package final class ZenGardenTheme: Theme {
     package let backgroundColor = NSColor(calibratedRed: 0.84, green: 0.81, blue: 0.75, alpha: 1)
 
@@ -25,12 +27,14 @@ package final class ZenGardenTheme: Theme {
     /// Starts somewhere else each time, so each launch shows other shade.
     private var clock = Double.random(in: 0..<3_600)
 
+    private let rake = ZenRake()
     private let timeUniform = SKUniform(name: "u_t", float: 0)
 
     package init() {}
 
     package func build(in scene: SKScene) {
         size = scene.size
+        rake.build(size: size)
         let sprite = SKSpriteNode(color: .black, size: size)
         sprite.anchorPoint = .zero
         sprite.position = .zero
@@ -38,6 +42,9 @@ package final class ZenGardenTheme: Theme {
         sprite.shader = SKShader(source: ZenSand.source, uniforms: [
             SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(size.width), Float(size.height))),
             timeUniform,
+            rake.texture,
+            SKUniform(name: "u_rake_extent", vectorFloat2: vector_float2(Float(rake.extent.width), Float(rake.extent.height))),
+            SKUniform(name: "u_rake_texel", vectorFloat2: vector_float2(1 / Float(rake.texels.width), 1 / Float(rake.texels.height))),
         ])
         scene.addChild(sprite)
         garden = sprite
@@ -48,7 +55,7 @@ package final class ZenGardenTheme: Theme {
         clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(clock)
         layOut(icons: obstacles)
-        return false
+        return rake.update(dt: dt, mouse: mouse)
     }
 
     /// Lays the stones out again, and works out their field, if they moved.

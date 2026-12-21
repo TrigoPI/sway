@@ -5,7 +5,9 @@
 ///
 /// The sprite's texture is the stones' field (`ZenStones.field`): the
 /// distance to the nearest stone and the direction away from it.
-/// Uniforms: `u_size` (points), `u_t` (seconds, wrapping every day).
+/// Uniforms: `u_size` (points), `u_t` (seconds, wrapping every day), and
+/// the mouse's groove (`ZenRake`): `u_rake`, its size in points
+/// (`u_rake_extent`) and one texel (`u_rake_texel`, in texture coordinates).
 /// Functions get no uniforms (SpriteKit's translation only lets `main` see
 /// them): pass them as arguments.
 enum ZenSand {
@@ -25,6 +27,9 @@ enum ZenSand {
     #define TAU 6.2831853
     // The furrows' depth against their spacing, for the light.
     #define DEPTH 0.14
+    #define RAKE_WIDTH \(ZenRake.Tuning.halfWidth)
+    // Furrows from the groove's edge to its middle: 2.5 puts a groove in the middle.
+    #define TINES 2.5
 
     float hash1(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -127,6 +132,24 @@ enum ZenSand {
         float rings = 1.0 - smoothstep(ZONE - pix, ZONE + pix, d);
         float h = mix(line.x, ring.x, rings);
         vec2 slope = mix(lineSlope, ringSlope, rings) * DEPTH * S;
+
+        // The mouse's groove: tines along its path, wiping the furrows
+        // under it, filling in as it fades; never over the moss.
+        vec2 rakeAt = p / u_rake_extent;
+        vec4 rake = texture2D(u_rake, rakeAt);
+        if (rake.g > 0.004) {
+            float v = rake.r;
+            float w = rake.g * smoothstep(0.0, 0.08, v) * smoothstep(MOSS, MOSS + 4.0, d);
+            vec2 dx = vec2(u_rake_texel.x, 0.0);
+            vec2 dy = vec2(0.0, u_rake_texel.y);
+            vec2 dv = vec2(texture2D(u_rake, rakeAt + dx).r - texture2D(u_rake, rakeAt - dx).r,
+                           texture2D(u_rake, rakeAt + dy).r - texture2D(u_rake, rakeAt - dy).r)
+                / (2.0 * u_rake_texel * u_rake_extent);
+            vec2 tine = furrow((1.0 - v) * TINES);
+            vec2 tineSlope = tine.y * -dv * TINES * DEPTH * S;
+            h = mix(h, tine.x, w);
+            slope = mix(slope, tineSlope, w);
+        }
         vec3 col = sand(h, slope, p);
 
         if (d < MOSS + 14.0) {
