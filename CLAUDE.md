@@ -15,11 +15,18 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
 - `Sources/Sway/` — the wallpaper app (the `Sway` executable).
   - `App/` — the app around the wallpaper.
     - `AppDelegate.swift` — one `DesktopWindow` per screen, the menu bar item
-      (Aesthetic submenu, laid out each time it opens: native themes, web
-      themes, Import Theme…, Open Themes Folder…, Reload Themes; icon-area
-      outlines, native themes only), rebuilds windows when the theme changes
-      or a screen's frame or scale really does (macOS also sends
-      `didChangeScreenParameters` for nothing); opens `.sway` files.
+      (Open Sway… ⌘,; Aesthetic submenu, laid out each time it opens: native
+      themes, web themes, Import Theme…, Open Themes Folder…, Reload Themes;
+      icon-area outlines, native themes only), rebuilds windows when the
+      model's aesthetic changes or a screen's frame or scale really does
+      (macOS also sends `didChangeScreenParameters` for nothing); opens
+      `.sway` files; shows the Sway window when the app is opened again and
+      at the very first launch (`swayWindowIntroduced`).
+    - `AppModel.swift` — what the user chose and what can be done about it
+      (the aesthetic, the web themes, the weather, the icon areas'
+      outlines; install, reload, trash a web theme, set the place), an
+      `ObservableObject` the menu and the Sway window both read, so they
+      always agree. The app delegate turns its changes into windows.
     - `DesktopWindow.swift` — borderless window at desktop level, above the
       system wallpaper and below Finder's icons; ignores the mouse so clicks
       reach Finder; stops rendering when occluded. Shows a native theme in a
@@ -61,6 +68,23 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       rounded to 2 decimals leaves the Mac; other themes make no request and
       never ask for the location. The coordinate also gives `SunClock` the
       real sunrise and sunset.
+  - `Window/` — the Sway window, in SwiftUI (`SwayWindowController` hosts
+    it in an `NSWindow`; its content is dropped when it closes, so nothing
+    in it runs behind it). A sidebar of sections: Gallery (the theme on the
+    desktop in a large card, then every theme as a card; a click shows it,
+    a theme dropped on it is installed), Web Themes (import, folder,
+    reload, show in Finder, Trash, the guide), Weather (Auto or forced, as
+    tiles; the place), General (open at login with `SMAppService`, Finder
+    and Location permissions read without asking, icon areas), About.
+    - `ThemePreviews.swift` — the cards' pictures, taken once each while the
+      window is open, one per turn of the run loop: a native theme laid out
+      at 1440×900, stepped 8 s and drawn by `SKRenderer`; a web theme's
+      `preview.png`, else its page captured off screen.
+    - `ThemeCard.swift` — a card; `LiveTheme` plays a native theme in a
+      small `SKView` (scene at 1440×900, `.aspectFill`, the mouse mapped
+      into it) only while the card is hovered, about 12% of a core then.
+    - `GalleryItem.swift` — a native or web theme with its blurb and tags
+      (the native themes' are here, in the app, not in the engine).
 - `Sources/SwayEngine/` — the engine and the themes, a library the app
   imports, so another app in this package can reuse them. What an app uses
   is marked `package`, never `public`; the rest stays internal.
