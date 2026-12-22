@@ -425,18 +425,22 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       looking smooth),
       rings raked around the stones, the stones in beds of moss, and the
       shade of leaves drifting over a corner on a clock that starts at
-      random and wraps every day, at the idle frame rate. The stones are
-      the icons (one under each, at 0.8 of its area) and a few of the
-      garden's own, in groups left out when an icon comes near
+      random and wraps every day, at the idle frame rate. Each icon
+      stands on a patch of grass, with no stone (the field is held above
+      the stone's and its shadow's reach there); the stones are a few of
+      the garden's own, in groups left out when an icon comes near
       (`ZenStones.stones`). Their field (the distance to the nearest stone,
       stones melted by a smooth minimum so close ones share their rings,
       and the direction away, for the light) is worked out on the CPU into
       a texture at half resolution only when the icons move.
     - `ZenGarden/ZenRake.swift` — the groove the mouse rakes: its path
-      stamped into a coarse texture (4 points a texel: nearness to the path
-      in red, freshness in green), uploaded only when it changes; the
-      shader draws the rake's tines as lines of equal nearness. A groove
-      fills in over 45 s, the fade written four times a second. Only
+      stamped into a coarse texture (4 points a texel: nearness to the path),
+      uploaded only when it changes; the shader draws the rake's tines as
+      lines of equal nearness. A groove fills in over 45 s by sinking (its
+      nearness drops evenly, so it narrows until it closes), written four
+      times a second, and strokes meet by the greater nearness: keep the
+      nearness free of jumps between texels, which show as stray broken
+      lines. Only
       raking keeps the full frame rate.
     - `ZenGarden/ZenLeaves.swift` — a maple leaf now and then (every
       40–110 s), falling seen from above: shrinking as it falls away from

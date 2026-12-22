@@ -139,12 +139,17 @@ enum ZenSand {
         return granite * lit;
     }
 
-    // Moss around a stone, tufted.
+    // Short grass: around the stones, and in a patch under each icon.
     vec3 moss(vec2 p) {
         float n = noise1(p / 6.0) * 0.6 + noise1(p / 2.2) * 0.4;
         float tuft = hash1(floor(p * 2.0));
-        vec3 col = mix(vec3(0.27, 0.40, 0.15), vec3(0.50, 0.62, 0.27), n);
-        return col * (0.88 + 0.2 * tuft);
+        // Blades: noise drawn out along y, bent a little by clumps.
+        float bend = (noise1(p / 12.0 + 5.0) - 0.5) * 9.0;
+        float blade = noise1(vec2((p.x + bend) * 0.95, p.y * 0.24) + 40.0);
+        float fine = noise1(vec2((p.x - bend) * 1.6, p.y * 0.4) + 90.0);
+        float up = smoothstep(0.2, 0.85, blade * 0.6 + fine * 0.4);
+        vec3 col = mix(vec3(0.20, 0.32, 0.10), vec3(0.54, 0.67, 0.29), n * 0.45 + up * 0.55);
+        return col * (0.92 + 0.12 * tuft);
     }
 
     // Shade of leaves over the top right corner, drifting in a breeze.

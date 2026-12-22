@@ -3,9 +3,9 @@ import SpriteKit
 import simd
 
 /// A zen garden seen from above, at the screen's full resolution: raked
-/// sand in parallel lines, and the desktop icons as its stones, each in a
-/// bed of moss with rings raked around it; a few stones of the garden's
-/// own where no icon is. The shade of leaves drifts over a corner. The
+/// sand in parallel lines, the desktop icons on patches of grass with
+/// rings raked around them, and a few stones of the garden's own, in beds
+/// of moss, where no icon is. The shade of leaves drifts over a corner. The
 /// mouse rakes a groove through the sand that fills in slowly (`ZenRake`);
 /// only raking keeps the full frame rate. Now and then a maple leaf falls
 /// and lies on the sand a while (`ZenLeaves`); `SWAY_ZEN_EVENT=leaf` drops

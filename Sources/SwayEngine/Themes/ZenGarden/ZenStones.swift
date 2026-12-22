@@ -1,15 +1,17 @@
 import AppKit
 import SpriteKit
 
-/// The zen garden's stones: one under each desktop icon, and a few of the
-/// garden's own where no icon is. The sand's shader rakes rings around
-/// them and draws them, from a field worked out here only when the icons
-/// move: the distance to the nearest stone, stones close together melted
-/// into one shape so they share their rings.
+/// What the zen garden's sand is raked around: a patch of grass under each
+/// desktop icon, and a few stones of the garden's own, in beds of moss,
+/// where no icon is. The sand's shader rakes rings around them and draws
+/// them, from a field worked out here only when the icons move: the
+/// distance to the nearest one, those close together melted into one shape
+/// so they share their rings.
 enum ZenStones {
     enum Tuning {
-        /// A stone's size against its icon area's.
-        static let iconScale: CGFloat = 0.8
+        /// A patch of grass's size against its icon area's, before the
+        /// moss's width around it.
+        static let iconScale: CGFloat = 0.9
         /// How readily neighbouring stones melt into one shape, in points.
         static let merge: CGFloat = 16
         /// How far a stone's outline wanders in and out, in points; the
@@ -24,16 +26,23 @@ enum ZenStones {
     /// The distances the field holds, in points. Must match `LOW` and `HIGH`.
     static let range: ClosedRange<CGFloat> = -30...90
 
-    /// A stone: a rounded rectangle, its corners as round as its narrow side allows.
+    /// Inside a patch of grass the field stops here instead of going
+    /// negative, so the shader draws neither a stone nor its shadow there:
+    /// past the shadow's reach, short of the moss's ragged edge.
+    private static let grass: CGFloat = 7
+
+    /// A stone, or a patch of grass: a rounded rectangle, its corners as round as its narrow side allows.
     struct Stone: Equatable {
         var center: CGPoint
         var size: CGSize
+        var isGrass = false
     }
 
     static func stones(icons: [CGRect], in size: CGSize) -> [Stone] {
         let fromIcons = icons.map {
             Stone(center: CGPoint(x: $0.midX, y: $0.midY),
-                  size: CGSize(width: $0.width * Tuning.iconScale, height: $0.height * Tuning.iconScale))
+                  size: CGSize(width: $0.width * Tuning.iconScale, height: $0.height * Tuning.iconScale),
+                  isGrass: true)
         }
         // The garden's own, in groups as shares of the screen, each stone
         // offset in points; a group any icon area comes near is left out.
@@ -105,18 +114,23 @@ enum ZenStones {
         let k = Tuning.merge
         var sum: CGFloat = 0
         var nearest = range.upperBound
+        var onGrass = false
         for stone in stones {
             guard abs(p.x - stone.center.x) < stone.size.width / 2 + reach,
                   abs(p.y - stone.center.y) < stone.size.height / 2 + reach else { continue }
             let d = roundedRectDistance(p, stone)
-            nearest = min(nearest, d)
+            if d < nearest {
+                nearest = d
+                onGrass = stone.isGrass
+            }
             sum += exp(-d / k)
         }
         guard sum > 0 else { return range.upperBound }
         let merged = min(-k * log(sum), nearest)
         // The outline wanders near the stones and rounds off away from them.
         let fade = exp(-max(merged, 0) / 40)
-        return min(merged + Tuning.wander * fade * outlineNoise(p), range.upperBound)
+        let d = min(merged + Tuning.wander * fade * outlineNoise(p), range.upperBound)
+        return onGrass ? max(d, grass) : d
     }
 
     private static func roundedRectDistance(_ p: CGPoint, _ stone: Stone) -> CGFloat {
