@@ -190,7 +190,7 @@ enum ZenPlantArt {
     static let tuftFoot: CGFloat = 0.12
 
     static func tuftSize(height: CGFloat) -> CGSize {
-        CGSize(width: height * 1.5, height: height * 1.35)
+        CGSize(width: height * 1.8, height: height * 1.35)
     }
 
     /// Tufts of tall grass (`ZenGrass`), a few blades fanning up from one
@@ -204,14 +204,14 @@ enum ZenPlantArt {
             let c = Bitmap.context(width: size.width * scale, height: size.height * scale)
             c.scaleBy(x: scale, y: scale)
             c.translateBy(x: size.width / 2, y: size.height * tuftFoot)
-            let blades = 9
+            let blades = 15
             for n in 0..<blades {
                 // The outer blades first, the upright ones over them.
                 let k = 1 - CGFloat(n) / CGFloat(blades)
                 let side: CGFloat = n % 2 == 0 ? 1 : -1
                 let lean = side * k * .random(in: 0.25...0.6, using: &random)
                 let long = height * .random(in: 0.62...1, using: &random) * (1 - 0.2 * k)
-                let foot = CGPoint(x: side * k * 2.5, y: .random(in: -1...1, using: &random))
+                let foot = CGPoint(x: side * k * 6, y: .random(in: -1...1, using: &random))
                 let tip = CGPoint(x: foot.x + sin(lean) * long * 1.1, y: foot.y + cos(lean) * long)
                 let middle = CGPoint(x: foot.x + sin(lean) * long * 0.28, y: foot.y + long * 0.6)
                 let wide = CGFloat.random(in: 0.9...1.4, using: &random)
@@ -227,7 +227,7 @@ enum ZenPlantArt {
                 c.drawLinearGradient(CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: shades as CFArray, locations: [0, 1])!,
                                      start: foot, end: tip, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
                 c.restoreGState()
-                if kind % 4 == 0, n >= blades - 3 {
+                if kind % 4 == 0, n >= blades - 4 {
                     // A head of seed at the tip.
                     for grain in 0..<5 {
                         let along = 1 - CGFloat(grain) * 0.055

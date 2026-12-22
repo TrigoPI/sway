@@ -458,7 +458,8 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       speed, nothing once it stops.
     - `ZenGarden/ZenGrass.swift` — tall grass in clumps wherever the ground
       is grass (`ZenStones.Ground`, icons' patches included): one sprite a
-      tuft, from a dozen textures in one atlas, 900 at most, each placed
+      tuft, from a dozen textures in one atlas, 500 at most (each
+      costs about a microsecond of CPU a frame, still or not), each placed
       from its cell of the screen so it stays as it is when icons move. A
       breeze passes over them at the idle frame rate; those the mouse
       brushes swing on a spring, the only ones stepped, at the full frame
@@ -480,11 +481,11 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       A falling or sliding leaf keeps the full frame rate.
       `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
       leaves' seed.
-      GPU time at 2880×1800 on an M1: about 6.4 ms a frame (the Mountains
-      4.5 in the same session; the stream and the plants are 0.7 of it);
-      about 5% of a core at the idle frame rate. The garden takes about
-      0.4 s to draw when the theme starts, and 25 ms each time the icons
-      move.
+      GPU time at 2880×1800 on an M1: about 7.5 ms a frame (the Mountains
+      5.3 in the same session), 9.3 with 48 icons, for their tall grass;
+      about 7% of a core at the idle frame rate, some 15% while the mouse
+      moves. The garden takes about 0.4 s to draw when the theme starts,
+      and 30 ms each time the icons move.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second

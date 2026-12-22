@@ -10,11 +10,13 @@ import simd
 final class ZenGrass {
     enum Tuning {
         /// One tuft a cell of this many points, moved about in it.
-        static let spacing: CGFloat = 12
+        static let spacing: CGFloat = 16
         /// How much of the grass stays short, in clumps.
         static let bare: CGFloat = 0.25
-        /// Tufts on a screen; past that they are thinned out evenly.
-        static let most = 900
+        /// Tufts on a screen; past that they are thinned out evenly. Each
+        /// costs about a microsecond of CPU a frame, moving or not: fewer,
+        /// fuller tufts are cheaper.
+        static let most = 500
         static let kinds = 12
         /// A tuft's height, in points, before its own scale (0.75…1.15).
         static let height: CGFloat = 30
@@ -28,7 +30,7 @@ final class ZenGrass {
         /// How far the breeze moves a tip, in points.
         static let breeze: Float = 2.2
         /// A tuft is written once its tip moves this far, in points.
-        static let step: Float = 0.35
+        static let step: Float = 0.5
     }
 
     private struct Tuft {
