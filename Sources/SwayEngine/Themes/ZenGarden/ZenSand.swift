@@ -1,11 +1,12 @@
 /// The zen garden's fragment shader: raked sand seen from above, lit from
 /// the top left so its furrows read in relief, rings raked around the
 /// stones, the stones in their beds of moss, and the shade of leaves
-/// drifting over a corner.
+/// drifting over a corner, and the stream's clear water over its bed.
 ///
 /// The sprite's texture is the stones' field (`ZenStones.field`): the
 /// distance to the nearest stone and the direction away from it.
-/// Uniforms: `u_size` (points), `u_t` (seconds, wrapping every day), and
+/// Uniforms: `u_size` (points), `u_t` (seconds, wrapping every day),
+/// `u_water` (the distance to the water's edge and the way it flows), and
 /// the mouse's groove (`ZenRake`): `u_rake`, its size in points
 /// (`u_rake_extent`) and one texel (`u_rake_texel`, in texture coordinates).
 /// Functions get no uniforms (SpriteKit's translation only lets `main` see
@@ -167,7 +168,22 @@ enum ZenSand {
         return vec3(wide.x * 0.6 + fine.x * 0.4, wide.yz * 0.55 + fine.yz * 0.45);
     }
 
-    // The stream: `depth` points in from its edge, over a bed of pebbles.
+    // The stream's bed: pale sand, scattered with pebbles, each within its
+    // own cell so one look finds it.
+    vec3 bed(vec2 p) {
+        vec3 col = vec3(0.90, 0.84, 0.68) * (0.86 + 0.24 * noise1(p / 6.0));
+        vec2 cell = floor(p / 8.0);
+        vec2 at = fract(p / 8.0) - 0.5 - 0.3 * (vec2(hash1(cell + 3.7), hash1(cell - 8.3)) - 0.5);
+        float kind = hash1(cell + 21.9);
+        float r = 0.15 + 0.18 * hash1(cell + 5.1);
+        float cover = smoothstep(r, r - 0.09, length(at * vec2(1.0, 1.25))) * step(0.42, kind);
+        vec3 pebble = mix(vec3(0.52, 0.50, 0.46), vec3(0.96, 0.94, 0.88), smoothstep(0.55, 0.75, kind));
+        pebble = mix(pebble, vec3(0.88, 0.52, 0.40), step(0.90, kind));
+        pebble *= 1.0 + dot(at, vec2(-0.8, 0.9));
+        return mix(col, pebble, cover * 0.85);
+    }
+
+    // The stream: `depth` points in from its edge.
     vec3 stream(float depth, vec2 flow, vec2 p, float t) {
         // Ripples drift with the flow; two takes a half turn apart, each
         // faded out as it starts over, hide the seam.
@@ -178,18 +194,23 @@ enum ZenSand {
         float w = abs(1.0 - 2.0 * a);
         // Two unlike takes average out: keep their strength, or it pulses.
         vec3 r = mix(one, two, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
-        // The bed, bent by the ripples, sinks out of sight in the middle.
-        vec2 bed = p + r.yz * 2.0;
-        float pebble = noise1(bed / 4.5) * 0.6 + noise1(bed / 9.0 + 3.0) * 0.4;
-        vec3 floorColor = mix(vec3(0.33, 0.34, 0.27), vec3(0.62, 0.60, 0.50), smoothstep(0.25, 0.75, pebble));
-        float deep = smoothstep(0.0, 24.0, depth);
-        vec3 col = mix(floorColor * vec3(0.80, 0.95, 0.90), vec3(0.15, 0.36, 0.37), 0.30 + 0.55 * deep);
+        // Clear water: the bed shows through to the middle, bent by the
+        // ripples, the light's net dancing over it.
+        vec2 seen = p + r.yz * 2.4;
+        vec3 col = bed(seen);
+        float net = noise1(seen / 9.0 + vec2(t * 0.22, t * 0.13)) - noise1(seen / 7.5 - vec2(t * 0.17, t * 0.21));
+        net = max(1.0 - abs(net) * 5.5, 0.0);
+        col += vec3(0.32, 0.31, 0.25) * net * net * smoothstep(1.0, 9.0, depth);
+        // It turns from pale aqua to turquoise as it deepens.
+        float deep = smoothstep(0.0, 26.0, depth);
+        col *= mix(vec3(0.84, 1.0, 0.95), vec3(0.34, 0.92, 0.92), deep);
+        col = mix(col, vec3(0.04, 0.68, 0.72), 0.04 + 0.24 * deep);
         // The sky on the ripples: soft on their lit sides, bright on a few.
         float lit = dot(r.yz, vec2(-0.66, 0.75));
-        col += vec3(0.30, 0.38, 0.40) * smoothstep(0.1, 1.5, lit) * 0.55;
+        col += vec3(0.24, 0.30, 0.30) * smoothstep(0.1, 1.5, lit) * 0.5;
         col += vec3(0.85, 0.92, 0.92) * smoothstep(1.25, 1.9, lit) * 0.45;
         // The bank's shade on the water, and a pale line where it laps.
-        col *= mix(0.62, 1.0, smoothstep(0.0, 6.0, depth));
+        col *= mix(0.72, 1.0, smoothstep(0.0, 5.0, depth));
         float lap = noise1(p / 11.0 + vec2(0.0, t * 0.25)) * smoothstep(2.6, 0.4, abs(depth - 2.2 - r.x * 1.8));
         col += vec3(0.26, 0.30, 0.28) * lap;
         return col;
