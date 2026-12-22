@@ -9,7 +9,7 @@ final class DesktopIconTracker {
     /// coordinates (origin at the bottom-left of the primary screen).
     var onChange: (([CGRect]) -> Void)?
 
-    private let queue = DispatchQueue(label: "local.sway.icon-tracker")
+    private let queue = DispatchQueue(label: "io.github.trigopi.sway.icon-tracker")
     private var timer: DispatchSourceTimer?
     private var lastFrames: [CGRect] = []
     private var reportedError = false

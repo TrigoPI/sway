@@ -37,9 +37,42 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Build
+      # Fails without the secrets: a release is never published unsigned.
+      - name: Set up signing
         if: steps.version.outputs.exists == 'false'
-        run: ./scripts/build-app.sh
+        run: |
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            if [ -z "$(printenv "$name")" ]; then
+              echo "::error::The repository secret $name is missing; see README.md, Signing."
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printenv DEVELOPER_ID_P12 | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          printenv NOTARY_KEY > "$RUNNER_TEMP/notary-key.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
+            -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/developer-id.p12"
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+
+      - name: Build, sign and notarize
+        if: steps.version.outputs.exists == 'false'
+        run: SWAY_NOTARY_KEY="$RUNNER_TEMP/notary-key.p8" ./scripts/build-app.sh
+        env:
+          SWAY_SIGN_IDENTITY: Developer ID Application
+          SWAY_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          SWAY_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
 
       - name: Publish release
         if: steps.version.outputs.exists == 'false'
