@@ -6,7 +6,7 @@ import simd
 /// sand in parallel lines, the desktop icons on patches of grass with
 /// rings raked around them, and a few stones of the garden's own, in beds
 /// of moss, where no icon is. A stream (`ZenStream`) winds down
-/// the left, among plants (`ZenPlants`) that
+/// the left, among plants (`ZenPlants`) and tall grass (`ZenGrass`) that
 /// sway a little and bend as the mouse brushes them (`ZenBrush`). The shade
 /// of leaves drifts over a corner. The mouse rakes a groove through the
 /// sand that fills in slowly (`ZenRake`); only raking, and plants still
@@ -37,6 +37,7 @@ package final class ZenGardenTheme: Theme {
 
     private let rake = ZenRake()
     private let plants = ZenPlants()
+    private let grass = ZenGrass()
     private var brush = ZenBrush()
     /// Each launch drops its own leaves, but the same ones while
     /// `SWAY_TIME` is set, so a check sees the same each time.
@@ -66,6 +67,7 @@ package final class ZenGardenTheme: Theme {
         ])
         scene.addChild(sprite)
         garden = sprite
+        grass.build(in: scene, zPosition: 0.2)
         plants.build(in: scene, size: size, stream: stream, zPosition: 2)
         layOut(icons: [])
         leaves.build(in: scene, size: size, zPosition: 1)
@@ -80,9 +82,10 @@ package final class ZenGardenTheme: Theme {
         layOut(icons: obstacles)
         brush.update(mouse: mouse, dt: dt)
         let brushed = plants.update(dt: dt, time: time, brush: brush)
+        let swinging = grass.update(dt: dt, time: time, brush: brush)
         let raking = rake.update(dt: dt, mouse: mouse)
         let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles, stream: stream)
-        return raking || falling || brushed
+        return raking || falling || brushed || swinging
     }
 
     /// Lays the garden out again around the icons, if they moved.
@@ -95,5 +98,6 @@ package final class ZenGardenTheme: Theme {
         garden.size = size
         waterUniform.textureValue = textures.water
         plants.layOut(icons: icons, size: size)
+        grass.layOut(on: textures.ground, size: size)
     }
 }

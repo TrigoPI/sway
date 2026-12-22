@@ -92,7 +92,7 @@ extension ThemeKind {
         case .aurora:
             "Northern lights waving over a still lake at night, firs on the shore, shooting stars, and rings in the water under your mouse."
         case .zenGarden:
-            "Raked sand seen from above, a stream among pines and bushes, your icons on patches of grass, a groove where your mouse passes, and maple leaves falling now and then."
+            "Raked sand seen from above, a clear stream, your icons on patches of grass, plants that bend and a groove where your mouse passes, and maple leaves falling now and then."
         }
     }
 

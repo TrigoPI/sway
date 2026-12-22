@@ -157,6 +157,18 @@ enum ZenStones {
         }
     }
 
+    /// Where the ground is grass, neither rock nor water, for what grows on it.
+    struct Ground {
+        fileprivate let width: Int
+        fileprivate let grass: [Bool]
+
+        func isGrass(at p: CGPoint) -> Bool {
+            let column = Int(p.x * Tuning.resolution), row = Int(p.y * Tuning.resolution)
+            let i = row * width + column
+            return p.x >= 0 && p.y >= 0 && column < width && i < grass.count && grass[i]
+        }
+    }
+
     /// Two textures over the screen, alpha opaque in both (SpriteKit takes
     /// the data as premultiplied).
     /// - `field`: the distance to the nearest thing raked around in red
@@ -165,10 +177,13 @@ enum ZenStones {
     /// - `water`: the distance to the water's edge in red (over
     ///   `waterRange`; negative in the water) and the way it flows in green
     ///   and blue. The icons' grass pushes the water back.
-    static func textures(for stones: [Stone], icons: Int, course: Course) -> (field: SKTexture, water: SKTexture) {
+    ///
+    /// And the ground's grass.
+    static func textures(for stones: [Stone], icons: Int, course: Course) -> (field: SKTexture, water: SKTexture, ground: Ground) {
         let width = course.width, height = course.height
         let step = 1 / Tuning.resolution
         var distances = [CGFloat](repeating: range.upperBound, count: width * height)
+        var grassy = [Bool](repeating: false, count: width * height)
         var water = [UInt8](repeating: 255, count: width * height * 4)
         // Each stone only reaches so far; the rest of the screen keeps the far value.
         let reach = range.upperBound + Tuning.merge * log(8) + Tuning.wander
@@ -182,6 +197,8 @@ enum ZenStones {
                 distances[i] = near.any
                 // The water stops where an icon's grass begins.
                 let edge = max(course.distances[i], iconBank - near.icon)
+                // Short of the grass's ragged edge, and of the water.
+                grassy[i] = near.any >= grass && near.any < grass + 3 && edge > 3
                 water[i * 4] = byte((edge - waterRange.lowerBound) / waterSpan)
                 water[i * 4 + 1] = course.directions[i * 2]
                 water[i * 4 + 2] = course.directions[i * 2 + 1]
@@ -211,7 +228,7 @@ enum ZenStones {
             made.filteringMode = .linear
             return made
         }
-        return (texture(bytes), texture(water))
+        return (texture(bytes), texture(water), Ground(width: width, grass: grassy))
     }
 
     /// The distance to the nearest thing raked around, in points (negative

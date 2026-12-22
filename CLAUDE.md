@@ -439,7 +439,9 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       screen into `ZenStones.Course` (the distance to the water's edge and
       the way it flows, a second texture for the shader). Its banks are
       grass in the stones' field, so the rings follow them; an icon's
-      grass pushes the water back, and may cut the stream. The shader
+      grass pushes the water back, and may cut the stream. The water is
+      clear: a sandy bed with pebbles, bent by the ripples, under a net of
+      light. The shader
       carries two takes of its ripples along the flow, each faded out as
       it starts over, on the idle frame rate.
     - `ZenGarden/ZenPlants.swift` + `ZenPlantArt.swift` — a pine on the
@@ -447,7 +449,20 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       three edges (a maple, leafy rosettes): sprites drawn once from many
       small strokes lit like the sand, their shadow baked in, swaying at
       the idle frame rate (a write only once it shows). One in an icon's
-      way, or whose group is left out, is hidden.
+      way, or whose group is left out, is hidden. The mouse bends the
+      foliage it brushes: a square net of springs warps the sprite
+      (`SKWarpGeometryGrid`), made as the mouse first touches it and
+      dropped at rest.
+    - `ZenGarden/ZenBrush.swift` — the mouse as a hand brushing through
+      the plants and the grass: a push along its way and out of it, by its
+      speed, nothing once it stops.
+    - `ZenGarden/ZenGrass.swift` — tall grass in clumps wherever the ground
+      is grass (`ZenStones.Ground`, icons' patches included): one sprite a
+      tuft, from a dozen textures in one atlas, 900 at most, each placed
+      from its cell of the screen so it stays as it is when icons move. A
+      breeze passes over them at the idle frame rate; those the mouse
+      brushes swing on a spring, the only ones stepped, at the full frame
+      rate until they settle (under 2 s).
     - `ZenGarden/ZenRake.swift` — the groove the mouse rakes: its path
       stamped into a coarse texture (4 points a texel: nearness to the path),
       uploaded only when it changes; the shader draws the rake's tines as
@@ -456,7 +471,7 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       times a second, and strokes meet by the greater nearness: keep the
       nearness free of jumps between texels, which show as stray broken
       lines. Only
-      raking keeps the full frame rate.
+      raking, and plants still swinging, keep the full frame rate.
     - `ZenGarden/ZenLeaves.swift` — a maple leaf now and then (every
       40–110 s), falling seen from above: shrinking as it falls away from
       the eye, spinning and swaying, its shadow closing in; it lies a

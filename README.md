@@ -14,9 +14,9 @@ your desktop icons. Sway runs from the menu bar; pick its look under
 - **Aurora** — northern lights waving over a still lake at night; the mouse
   leaves rings on the water.
 - **Zen Garden** — raked sand seen from above, your icons on patches of
-  grass in rings of furrows; a stream runs through it among a pine, bushes
-  and ferns; the mouse rakes a groove that fills in slowly, and now and
-  then a maple leaf falls.
+  grass in rings of furrows; a clear stream runs through it among a pine,
+  bushes and tall grass that bend as your mouse brushes them; it rakes a
+  groove that fills in slowly, and now and then a maple leaf falls.
 
 Or make your own: a theme can be a web page (WebGL, canvas, CSS…) that
 knows where your icons and your mouse are. Sway comes with three to start
