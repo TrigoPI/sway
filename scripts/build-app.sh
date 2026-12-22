@@ -31,7 +31,9 @@ cp Resources/Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # guide to making one, kept up to date there.
 cp -R Resources/WebThemes "$APP/Contents/Resources/WebThemes"
 cp THEMES.md "$APP/Contents/Resources/WebThemes/THEMES.md"
-codesign --force --sign - "$APP"
+# The hardened runtime, which notarization requires, blocks Apple Events and
+# location unless the entitlements allow them.
+codesign --force --options runtime --entitlements Resources/Sway.entitlements --sign - "$APP"
 
 # ditto keeps the bundle's signature and metadata intact, unlike zip.
 ditto -c -k --keepParent "$APP" "$ZIP"
