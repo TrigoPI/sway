@@ -28,6 +28,7 @@ enum ZenSand {
     // The furrows' depth against their spacing, for the light.
     #define DEPTH 0.14
     #define RAKE_WIDTH \(ZenRake.Tuning.halfWidth)
+    #define RAKE_FLOOR \(ZenRake.floor)
     // Furrows from the groove's edge to its middle: 2.5 puts a groove in the middle.
     #define TINES 2.5
 
@@ -178,18 +179,21 @@ enum ZenSand {
         vec2 slope = mix(lineSlope, ringSlope, rings) * DEPTH * S;
 
         // The mouse's groove: tines along its path, wiping the furrows
-        // under it, filling in as it fades; never over the moss.
+        // under it, narrowing as it fills in; never over the moss.
         vec2 rakeAt = p / u_rake_extent;
-        vec4 rake = texture2D(u_rake, rakeAt);
-        if (rake.g > 0.004) {
-            float v = rake.r;
-            float w = rake.g * smoothstep(0.0, 0.08, v) * smoothstep(MOSS, MOSS + 4.0, d);
+        float v = mix(RAKE_FLOOR, 1.0, texture2D(u_rake, rakeAt).r);
+        if (v > 0.0) {
+            float w = smoothstep(0.0, 0.08, v) * smoothstep(MOSS, MOSS + 4.0, d);
             vec2 dx = vec2(u_rake_texel.x, 0.0);
             vec2 dy = vec2(0.0, u_rake_texel.y);
             vec2 dv = vec2(texture2D(u_rake, rakeAt + dx).r - texture2D(u_rake, rakeAt - dx).r,
                            texture2D(u_rake, rakeAt + dy).r - texture2D(u_rake, rakeAt - dy).r)
-                / (2.0 * u_rake_texel * u_rake_extent);
+                * (1.0 - RAKE_FLOOR) / (2.0 * u_rake_texel * u_rake_extent);
+            // Where two strokes nearly touch, the nearness turns back
+            // between texels: flatten the tines there, or they break up.
+            float even = smoothstep(0.25, 0.7, length(dv) * RAKE_WIDTH);
             vec2 tine = furrow((1.0 - v) * TINES);
+            tine.y *= even;
             vec2 tineSlope = tine.y * -dv * TINES * DEPTH * S;
             h = mix(h, tine.x, w);
             slope = mix(slope, tineSlope, w);
