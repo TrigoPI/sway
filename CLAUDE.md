@@ -465,10 +465,11 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       A falling or sliding leaf keeps the full frame rate.
       `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
       leaves' seed.
-      GPU time at 2880×1800 on an M1: about 6 ms a frame (the Mountains
-      5.0 in the same session; the sand's relief is a millisecond of
-      it); about 5% of a core at the idle frame rate; the field takes
-      about 12 ms each time the icons move.
+      GPU time at 2880×1800 on an M1: about 6.4 ms a frame (the Mountains
+      4.5 in the same session; the stream and the plants are 0.7 of it);
+      about 5% of a core at the idle frame rate. The garden takes about
+      0.4 s to draw when the theme starts, and 25 ms each time the icons
+      move.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
