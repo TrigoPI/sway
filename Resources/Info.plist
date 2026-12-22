@@ -24,7 +24,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.sway.Sway</string>
+	<string>io.github.trigopi.sway</string>
 	<key>CFBundleName</key>
 	<string>Sway</string>
 	<key>CFBundlePackageType</key>

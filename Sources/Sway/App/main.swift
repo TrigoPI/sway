@@ -1,5 +1,7 @@
 import AppKit
 
+SettingsMigration.run()
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
