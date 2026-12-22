@@ -7,7 +7,7 @@ import simd
 /// rings raked around them, and a few stones of the garden's own, in beds
 /// of moss, where no icon is. A stream (`ZenStream`) winds down
 /// the left, among plants (`ZenPlants`) and tall grass (`ZenGrass`) that
-/// sway a little and bend as the mouse brushes them (`ZenBrush`). The shade
+/// sway a little and make way for the mouse. The shade
 /// of leaves drifts over a corner. The mouse rakes a groove through the
 /// sand that fills in slowly (`ZenRake`); only raking, and plants still
 /// swinging, keep the full frame rate. Now and then a maple leaf falls
@@ -81,7 +81,7 @@ package final class ZenGardenTheme: Theme {
         timeUniform.floatValue = Float(clock)
         layOut(icons: obstacles)
         brush.update(mouse: mouse, dt: dt)
-        let brushed = plants.update(dt: dt, time: time, brush: brush)
+        let brushed = plants.update(dt: dt, time: time, mouse: mouse)
         let swinging = grass.update(dt: dt, time: time, brush: brush)
         let raking = rake.update(dt: dt, mouse: mouse)
         let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles, stream: stream)

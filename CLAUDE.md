@@ -446,16 +446,18 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       it starts over, on the idle frame rate.
     - `ZenGarden/ZenPlants.swift` + `ZenPlantArt.swift` — a pine on the
       island, clipped bushes, ferns and grasses, foliage reaching in from
-      three edges (a maple, leafy rosettes): sprites drawn once from many
-      small strokes lit like the sand, their shadow baked in, swaying at
-      the idle frame rate (a write only once it shows). One in an icon's
-      way, or whose group is left out, is hidden. The mouse bends the
-      foliage it brushes: a square net of springs warps the sprite
-      (`SKWarpGeometryGrid`), made as the mouse first touches it and
-      dropped at rest.
+      three edges (a maple, leafy rosettes). Each plant is a few branches
+      (a pad of needles, a frond, a bough), each a sprite drawn once from
+      many small strokes lit like the sand, its shadow baked in, all in
+      one atlas. A branch swings about its foot like the Monstera's
+      leaves: a breeze at the idle frame rate (a write only once it
+      shows), and a damped spring away from the mouse, the only thing that
+      asks for the full one; a bush only leans aside. Don't warp the
+      sprites instead: it was tried and looked soft. A plant in an icon's
+      way, or whose group is left out, is hidden.
     - `ZenGarden/ZenBrush.swift` — the mouse as a hand brushing through
-      the plants and the grass: a push along its way and out of it, by its
-      speed, nothing once it stops.
+      the grass: a push along its way and out of it, by its speed, nothing
+      once it stops.
     - `ZenGarden/ZenGrass.swift` — tall grass in clumps wherever the ground
       is grass (`ZenStones.Ground`, icons' patches included): one sprite a
       tuft, from a dozen textures in one atlas, 500 at most (each
@@ -483,7 +485,7 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       leaves' seed.
       GPU time at 2880×1800 on an M1: about 7.5 ms a frame (the Mountains
       5.3 in the same session), 9.3 with 48 icons, for their tall grass;
-      about 7% of a core at the idle frame rate, some 15% while the mouse
+      about 6% of a core at the idle frame rate, some 15% while the mouse
       moves. The garden takes about 0.4 s to draw when the theme starts,
       and 30 ms each time the icons move.
 

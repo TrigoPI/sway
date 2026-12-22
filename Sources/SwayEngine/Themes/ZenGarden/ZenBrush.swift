@@ -1,7 +1,7 @@
 import CoreGraphics
 import simd
 
-/// The mouse as a hand brushing through the zen garden's plants: it pushes
+/// The mouse as a hand brushing through the zen garden's grass: it pushes
 /// what it passes, along its way and out of it, the harder the faster it
 /// goes, and nothing once it stops.
 struct ZenBrush {
@@ -30,11 +30,6 @@ struct ZenBrush {
         to = now
         heading = (now - last) / way
         strength = min(way / Float(dt) / Tuning.fullSpeed, 1)
-    }
-
-    /// Whether it passes within `radius` of a place, both in points.
-    func reaches(_ p: SIMD2<Float>, radius: Float) -> Bool {
-        strength > 0 && simd_distance_squared(p, nearest(to: p)) < radius * radius
     }
 
     /// The push on a place, of length about 1 at most, fading to nothing at `radius`.

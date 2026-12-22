@@ -1,29 +1,27 @@
 import AppKit
 import SpriteKit
-import simd
 
 /// The zen garden's plants, seen from above: a pine on the island,
 /// clipped bushes, ferns and grasses along the stream, and foliage
-/// reaching in from the corners. Each is drawn once, its shadow baked in,
-/// and sways a little about its foot at the idle frame rate; a clipped
-/// bush stands still. The mouse pushes the foliage it brushes, which
-/// swings back: a net of springs over the sprite warps it, dropped once at
-/// rest. A plant an icon area comes under is hidden, and so
-/// is one whose group of stones is left out.
+/// reaching in from the corners. Each is a few branches, drawn once with
+/// their shadow, that swing about their foot like the Monstera's leaves: in
+/// a slow breeze at the idle frame rate, and out of the mouse's way on a
+/// damped spring, the only thing that asks for the full one. A clipped
+/// bush is one piece that only leans aside. A plant an icon area comes
+/// under is hidden, and so is one whose group of stones is left out.
 final class ZenPlants {
     enum Tuning {
         static let seed: UInt64 = 0x9_1A47
         /// Texture pixels a point.
         static let scale: CGFloat = 2
-        /// A sway is written once it moves a plant's tip this far, in points.
-        static let step: CGFloat = 0.2
-        /// How far the mouse reaches, in points.
-        static let reach: Float = 78
-        /// A net's cell, in points, at least; and its cells across, at most.
-        static let cell: CGFloat = 26
-        static let mostCells = 14
-        /// Speed, in points per second, that asks for the full frame rate.
-        static let moving: Float = 6
+        /// A branch is written once its tip moves this far, in points.
+        static let step: CGFloat = 0.25
+        /// Tip speed, in points per second, that asks for the full frame rate.
+        static let moving: CGFloat = 10
+        /// Where along a branch the mouse pushes, as shares of its length.
+        static let samples: [CGFloat] = [0.5, 0.75, 1]
+        /// How far a bush leans aside, in points.
+        static let lean: CGFloat = 6
     }
 
     enum Kind {
@@ -32,103 +30,55 @@ final class ZenPlants {
         case fern
         case grass
         /// Foliage over the sand, hanging from a corner of the screen: leafy
-        /// rosettes, or a maple in its autumn colours.
-        case rosettes
-        case maple
+        /// rosettes, or a maple in its autumn colours, over a range of
+        /// directions, in turns from the right.
+        case rosettes(ClosedRange<CGFloat>)
+        case maple(ClosedRange<CGFloat>)
 
-        /// How far it sways, in radians.
-        var sway: CGFloat {
+        /// How its branches swing: the breeze and the furthest the mouse
+        /// turns them, in radians, their spring, and how far from their
+        /// leaves the mouse reaches, in points.
+        var swing: (breeze: CGFloat, bend: CGFloat, stiffness: CGFloat, damping: CGFloat, reach: CGFloat) {
             switch self {
-            case .bush: 0
-            case .pine: 0.010
-            case .fern: 0.030
-            case .grass: 0.045
-            case .rosettes, .maple: 0.016
+            case .bush: (0, 0, 40, 5, 26)
+            case .pine: (0.018, 0.55, 16, 3.2, 45)
+            case .fern: (0.045, 0.8, 18, 3.2, 40)
+            case .grass: (0.06, 0.8, 18, 3.2, 40)
+            case .rosettes, .maple: (0.028, 0.6, 11, 2.8, 110)
             }
         }
+    }
 
-        /// How far the mouse bends it at its rim, in points, and its
-        /// spring: the bigger the slower, a clipped bush stiff.
-        var spring: (bend: Float, stiffness: Float, damping: Float) {
-            switch self {
-            case .bush: (7, 110, 7)
-            case .pine: (27, 40, 3)
-            case .fern: (15, 55, 3.4)
-            case .grass: (15, 62, 3.4)
-            case .rosettes, .maple: (42, 30, 2.6)
-            }
-        }
-
-        /// Its shadow's offset and blur, in points: longer the taller it stands.
-        var shadow: (offset: CGFloat, blur: CGFloat) {
-            switch self {
-            case .pine: (13, 9)
-            case .bush: (7, 6)
-            case .fern, .grass: (4, 4)
-            case .rosettes, .maple: (20, 12)
-            }
-        }
+    private struct Branch {
+        let sprite: SKSpriteNode
+        let kind: Kind
+        let foot: CGPoint
+        /// Its direction at rest, in radians, and its length and half width, in points.
+        let direction: CGFloat
+        let length: CGFloat
+        let halfWidth: CGFloat
+        let phase: CGFloat
+        /// The mouse's part of its angle, in radians, and its speed.
+        var bend: CGFloat = 0
+        var spin: CGFloat = 0
+        /// A bush's, in points instead.
+        var offset = CGVector.zero
+        var velocity = CGVector.zero
+        var written: CGFloat = .infinity
     }
 
     private struct Plant {
-        let sprite: SKSpriteNode
-        let kind: Kind
-        let radius: CGFloat
+        let branches: Range<Int>
         let group: ZenStones.Group?
         /// Where it covers the screen, to keep off the icons.
         let cover: CGRect
-        let phase: CGFloat
-        var written: CGFloat = .infinity
-        /// The net bent by the mouse, while it moves.
-        var net: Net?
-    }
-
-    /// A square net of springs over a sprite, held at its middle.
-    private struct Net {
-        let cells: Int
-        let side: Float
-        private var offsets: [SIMD2<Float>]
-        private var velocities: [SIMD2<Float>]
-        private let rest: [SIMD2<Float>]
-
-        init(side: CGFloat) {
-            cells = min(max(Int(side / Tuning.cell), 4), Tuning.mostCells)
-            self.side = Float(side)
-            let across = cells + 1
-            offsets = Array(repeating: .zero, count: across * across)
-            velocities = offsets
-            rest = (0..<(across * across)).map {
-                SIMD2(Float($0 % across), Float($0 / across)) / Float(across - 1)
-            }
-        }
-
-        /// - Returns: its fastest speed, and whether it is back at rest.
-        mutating func step(dt: Float, center: SIMD2<Float>, radius: Float, spring: (bend: Float, stiffness: Float, damping: Float),
-                           reach: Float, brush: ZenBrush) -> (speed: Float, isAtRest: Bool) {
-            var fastest: Float = 0, farthest: Float = 0
-            for i in rest.indices {
-                let arm = (rest[i] - 0.5) * side
-                // Stiffer near the foot, and nothing past the tips.
-                let give = min(simd_length(arm) / radius * 0.8 + 0.2, 1)
-                let push = brush.push(at: center + arm + offsets[i], radius: reach) * spring.bend * give * 1.8
-                velocities[i] += (spring.stiffness * (push - offsets[i]) - spring.damping * velocities[i]) * dt
-                offsets[i] += velocities[i] * dt
-                let far = simd_length(offsets[i])
-                if far > spring.bend { offsets[i] *= spring.bend / far }
-                fastest = max(fastest, simd_length(velocities[i]))
-                farthest = max(farthest, far)
-            }
-            return (fastest, farthest < 0.25 && fastest < 1.5)
-        }
-
-        var warp: SKWarpGeometryGrid {
-            SKWarpGeometryGrid(columns: cells, rows: cells, sourcePositions: rest,
-                               destinationPositions: rest.indices.map { rest[$0] + offsets[$0] / side })
-        }
     }
 
     private let node = SKNode()
     private var plants: [Plant] = []
+    private var branches: [Branch] = []
+    /// The branches' pictures, until they are packed in one atlas.
+    private var images: [CGImage] = []
     private var random = SeededRandom(seed: Tuning.seed)
 
     func build(in parent: SKNode, size: CGSize, stream: ZenStream, zPosition: CGFloat) {
@@ -155,74 +105,129 @@ final class ZenPlants {
             add(b.0, at: stream.bank(along: b.along, side: b.side, out: b.out), radius: b.radius)
         }
 
-        add(.maple, at: CGPoint(x: -14, y: size.height + 14), radius: 270, z: 3)
-        add(.rosettes, at: CGPoint(x: size.width + 14, y: -14), radius: 250, z: 3)
-        add(.rosettes, at: CGPoint(x: size.width * 0.80, y: size.height + 60), radius: 190, z: 3)
+        add(.maple(-0.29...0.04), at: CGPoint(x: -14, y: size.height + 14), radius: 270, z: 3)
+        add(.rosettes(0.21...0.54), at: CGPoint(x: size.width + 14, y: -14), radius: 250, z: 3)
+        add(.rosettes(-0.46 ... -0.04), at: CGPoint(x: size.width * 0.80, y: size.height + 60), radius: 190, z: 3)
+    
+        plant()
     }
 
     private func add(_ kind: Kind, at point: CGPoint, radius: CGFloat, group: ZenStones.Group? = nil, z: CGFloat = 1) {
-        var cover = CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
-        switch kind {
-        case .rosettes, .maple:
-            cover = cover.insetBy(dx: radius * 0.15, dy: radius * 0.15)
-        default: cover = cover.insetBy(dx: radius * 0.2, dy: radius * 0.2)
+        let first = branches.count
+        for piece in ZenPlantArt.draw(kind, radius: radius, random: &random) {
+            images.append(piece.image)
+            let sprite = SKSpriteNode(color: .clear, size: piece.size)
+            sprite.anchorPoint = piece.anchor
+            let foot = CGPoint(x: point.x + piece.foot.x, y: point.y + piece.foot.y)
+            sprite.position = foot
+            // Each over the last.
+            sprite.zPosition = z + CGFloat(branches.count) * 0.001
+            node.addChild(sprite)
+            branches.append(Branch(sprite: sprite, kind: kind, foot: foot,
+                                   direction: atan2(piece.reach.dy, piece.reach.dx),
+                                   length: hypot(piece.reach.dx, piece.reach.dy), halfWidth: piece.halfWidth,
+                                   phase: .random(in: 0..<(2 * .pi), using: &random)))
         }
-        let sprite = SKSpriteNode(texture: ZenPlantArt.draw(kind, radius: radius, random: &random))
-        let side = ZenPlantArt.side(kind, radius: radius)
-        sprite.size = CGSize(width: side, height: side)
-        sprite.position = point
-        sprite.zPosition = z
-        node.addChild(sprite)
-        plants.append(Plant(sprite: sprite, kind: kind, radius: radius, group: group, cover: cover,
-                            phase: .random(in: 0..<100, using: &random)))
+        let inset: CGFloat
+        switch kind {
+        case .rosettes, .maple: inset = radius * 0.15
+        default: inset = radius * 0.2
+        }
+        plants.append(Plant(branches: first..<branches.count, group: group,
+                            cover: CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
+                                .insetBy(dx: inset, dy: inset)))
+    }
+
+    /// Hands every branch its picture, all from one atlas so they draw together.
+    private func plant() {
+        let textures = Bitmap.atlas(Dictionary(uniqueKeysWithValues: images.enumerated().map { ("\($0)", $1) }), filtering: .linear)
+        for (index, branch) in branches.enumerated() {
+            let size = branch.sprite.size
+            branch.sprite.texture = textures["\(index)"]
+            branch.sprite.size = size
+        }
+        images = []
     }
 
     /// Hides the plants in the icons' way.
     func layOut(icons: [CGRect], size: CGSize) {
         for plant in plants {
             let gone = plant.group.map { !$0.isPresent(icons: icons, in: size) } ?? false
-            plant.sprite.isHidden = gone || icons.contains { $0.intersects(plant.cover) }
+            let isHidden = gone || icons.contains { $0.intersects(plant.cover) }
+            for branch in branches[plant.branches] { branch.sprite.isHidden = isHidden }
         }
     }
 
-    /// Sways them in a slow breeze, and bends those the mouse brushes.
+    /// Swings the branches in the breeze and out of the mouse's way.
     /// - Returns: whether one still swings enough to need the full frame rate.
-    func update(dt: CGFloat, time: CGFloat, brush: ZenBrush) -> Bool {
+    func update(dt: CGFloat, time: CGFloat, mouse: CGPoint?) -> Bool {
         var isActive = false
-        for index in plants.indices where !plants[index].sprite.isHidden {
-            let plant = plants[index]
-            if bend(index, dt: Float(dt), brush: brush) { isActive = true }
-            guard plant.kind.sway > 0 else { continue }
-            let t = time + plant.phase
-            // Gusts come and go over the garden.
-            let gust = 0.6 + 0.4 * sin(time * 0.13 + plant.sprite.position.x * 0.002)
-            let angle = plant.kind.sway * gust * (0.65 * sin(t * 0.55) + 0.35 * sin(t * 1.27 + 1.1))
-            guard abs(angle - plant.written) * plant.radius >= Tuning.step else { continue }
-            plant.sprite.zRotation = angle
-            plants[index].written = angle
+        for index in branches.indices where !branches[index].sprite.isHidden {
+            var branch = branches[index]
+            if case .bush = branch.kind {
+                if lean(&branch, dt: dt, mouse: mouse) { isActive = true }
+            } else if swing(&branch, dt: dt, time: time, mouse: mouse) {
+                isActive = true
+            }
+            branches[index] = branch
         }
         return isActive
     }
 
-    /// Steps a plant's net, made as the mouse first touches it and dropped at rest.
-    private func bend(_ index: Int, dt: Float, brush: ZenBrush) -> Bool {
-        let sprite = plants[index].sprite
-        let center = SIMD2(Float(sprite.position.x), Float(sprite.position.y))
-        let radius = Float(plants[index].radius)
-        // A small plant is brushed from less far.
-        let reach = min(Tuning.reach, radius + 22)
-        if plants[index].net == nil {
-            guard brush.reaches(center, radius: radius + reach * 0.6) else { return false }
-            plants[index].net = Net(side: sprite.size.width)
+    private func swing(_ branch: inout Branch, dt: CGFloat, time: CGFloat, mouse: CGPoint?) -> Bool {
+        let tuning = branch.kind.swing
+        var push: CGFloat = 0
+        if let mouse, hypot(mouse.x - branch.foot.x, mouse.y - branch.foot.y)
+            < branch.length + branch.halfWidth + tuning.reach {
+            // Pushes on points along the branch turn it around its foot.
+            let angle = branch.direction + branch.bend
+            for along in Tuning.samples {
+                let point = CGPoint(x: branch.foot.x + cos(angle) * branch.length * along,
+                                    y: branch.foot.y + sin(angle) * branch.length * along)
+                let force = repulsion(from: mouse, at: point, radius: tuning.reach, strength: 1, padding: branch.halfWidth)
+                push += (force.dy * cos(angle) - force.dx * sin(angle)) * along
+            }
         }
-        let (speed, isAtRest) = plants[index].net!.step(dt: dt, center: center, radius: radius,
-                                                        spring: plants[index].kind.spring, reach: reach, brush: brush)
-        if isAtRest, !brush.reaches(center, radius: radius + reach * 0.6) {
-            plants[index].net = nil
-            sprite.warpGeometry = nil
-            return false
+        // A branch at rest skips the spring.
+        var isActive = false
+        if push != 0 || branch.bend != 0 || branch.spin != 0 {
+            let pull = tuning.stiffness * (push * tuning.bend - branch.bend)
+            branch.spin = (branch.spin + pull * dt) * exp(-tuning.damping * dt)
+            branch.bend = min(max(branch.bend + branch.spin * dt, -tuning.bend * 1.4), tuning.bend * 1.4)
+            if abs(branch.spin) * branch.length > Tuning.moving {
+                isActive = true
+            } else if push == 0, abs(branch.bend) * branch.length < 0.3 {
+                branch.bend = 0
+                branch.spin = 0
+            }
         }
-        sprite.warpGeometry = plants[index].net!.warp
-        return speed > Tuning.moving
+        // A slow breeze that rolls across the garden.
+        let breeze = tuning.breeze * (sin(time * 0.55 + branch.foot.x * 0.003 + branch.phase)
+                                      + 0.4 * sin(time * 1.3 + branch.phase * 2))
+        let angle = branch.bend + breeze
+        if abs(angle - branch.written) * branch.length >= Tuning.step {
+            branch.sprite.zRotation = angle
+            branch.written = angle
+        }
+        return isActive
+    }
+
+    private func lean(_ branch: inout Branch, dt: CGFloat, mouse: CGPoint?) -> Bool {
+        let tuning = branch.kind.swing
+        let push = mouse.map { repulsion(from: $0, at: branch.foot, radius: tuning.reach, strength: Tuning.lean,
+                                         padding: branch.halfWidth * 0.5) } ?? .zero
+        guard push != .zero || branch.offset != .zero || branch.velocity != .zero else { return false }
+        let decay = exp(-tuning.damping * dt)
+        branch.velocity.dx = (branch.velocity.dx + tuning.stiffness * (push.dx - branch.offset.dx) * dt) * decay
+        branch.velocity.dy = (branch.velocity.dy + tuning.stiffness * (push.dy - branch.offset.dy) * dt) * decay
+        branch.offset.dx += branch.velocity.dx * dt
+        branch.offset.dy += branch.velocity.dy * dt
+        let speed = hypot(branch.velocity.dx, branch.velocity.dy)
+        if push == .zero, speed < 1, hypot(branch.offset.dx, branch.offset.dy) < 0.2 {
+            branch.offset = .zero
+            branch.velocity = .zero
+        }
+        branch.sprite.position = CGPoint(x: branch.foot.x + branch.offset.dx, y: branch.foot.y + branch.offset.dy)
+        return speed > Tuning.moving * 0.5
     }
 }
