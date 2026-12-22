@@ -4,7 +4,8 @@ import SpriteKit
 /// Maple leaves falling on the zen garden now and then: seen from above, a
 /// leaf comes down spinning and swaying, shrinking as it falls away from
 /// the eye while its shadow closes in on it, then lies on the sand for a
-/// while and fades. A moving mouse brushes a lying leaf along.
+/// while and fades. A moving mouse brushes a lying leaf along, and one on
+/// the stream drifts away with it.
 ///
 /// A falling leaf keeps the full frame rate for its few seconds; one lying
 /// still asks for nothing. `SWAY_ZEN_EVENT=leaf` drops one at launch.
@@ -107,7 +108,7 @@ final class ZenLeaves {
     }
 
     /// Advances the leaves; returns whether one is falling or sliding.
-    func update(dt: CGFloat, mouse: CGPoint?, icons: [CGRect]) -> Bool {
+    func update(dt: CGFloat, mouse: CGPoint?, icons: [CGRect], stream: ZenStream?) -> Bool {
         due -= dt
         if due <= 0 {
             due = .random(in: Tuning.interval, using: &random)
@@ -143,6 +144,19 @@ final class ZenLeaves {
                     leaf.velocity.dy *= keep
                     leaf.turning *= keep
                     moving = true
+                }
+                // On the water it drifts away, slowly enough for the idle frame rate.
+                if let stream, !icons.contains(where: { $0.insetBy(dx: -18, dy: -18).contains(leaf.spot) }) {
+                    let water = stream.water(at: leaf.spot)
+                    if water.distance < 0 {
+                        // Kept off the banks, or it would run aground in a bend.
+                        let slope = CGVector(dx: stream.water(at: CGPoint(x: leaf.spot.x + 1, y: leaf.spot.y)).distance - water.distance,
+                                             dy: stream.water(at: CGPoint(x: leaf.spot.x, y: leaf.spot.y + 1)).distance - water.distance)
+                        let push = min(max((water.distance + 16) / 16, 0), 1)
+                        leaf.spot.x += (water.direction.dx - slope.dx * push) * ZenStream.Tuning.speed * dt
+                        leaf.spot.y += (water.direction.dy - slope.dy * push) * ZenStream.Tuning.speed * dt
+                        leaf.angle += 0.12 * dt
+                    }
                 }
                 place(&leaf, falling: 1)
                 let left = leaf.fall + leaf.rest - leaf.age
@@ -253,7 +267,7 @@ final class ZenLeaves {
         (90, 1), (50, 0.9), (130, 0.9), (12, 0.74), (168, 0.74), (-28, 0.46), (208, 0.46),
     ]
 
-    private static func leafPath(center: CGPoint, radius: CGFloat) -> CGPath {
+    static func leafPath(center: CGPoint, radius: CGFloat) -> CGPath {
         let path = CGMutablePath()
         let steps = 360
         for step in 0...steps {

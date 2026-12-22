@@ -425,30 +425,69 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       looking smooth),
       rings raked around the stones, the stones in beds of moss, and the
       shade of leaves drifting over a corner on a clock that starts at
-      random and wraps every day, at the idle frame rate. The stones are
-      the icons (one under each, at 0.8 of its area) and a few of the
-      garden's own, in groups left out when an icon comes near
-      (`ZenStones.stones`). Their field (the distance to the nearest stone,
+      random and wraps every day, at the idle frame rate. Each icon
+      stands on a patch of grass, with no stone (the field is held above
+      the stone's and its shadow's reach there); the stones are a few of
+      the garden's own (an island ringed with rocks, a group of three), in
+      groups left out when an icon comes near (`ZenStones.Group`), and
+      rocks along the stream. Their field (the distance to the nearest stone,
       stones melted by a smooth minimum so close ones share their rings,
       and the direction away, for the light) is worked out on the CPU into
       a texture at half resolution only when the icons move.
+    - `ZenGarden/ZenStream.swift` — the stream winding down the left: its
+      course (a curve through shares of the screen), worked out once per
+      screen into `ZenStones.Course` (the distance to the water's edge and
+      the way it flows, a second texture for the shader). Its banks are
+      grass in the stones' field, so the rings follow them; an icon's
+      grass pushes the water back, and may cut the stream. The water is
+      clear: a sandy bed with pebbles, bent by the ripples, under a net of
+      light. The shader
+      carries two takes of its ripples along the flow, each faded out as
+      it starts over, on the idle frame rate.
+    - `ZenGarden/ZenPlants.swift` + `ZenPlantArt.swift` — a pine on the
+      island, clipped bushes, ferns and grasses, foliage reaching in from
+      three edges (a maple, leafy rosettes). Each plant is a few branches
+      (a pad of needles, a frond, a bough), each a sprite drawn once from
+      many small strokes lit like the sand, its shadow baked in, all in
+      one atlas. A branch swings about its foot like the Monstera's
+      leaves: a breeze at the idle frame rate (a write only once it
+      shows), and a damped spring away from the mouse, the only thing that
+      asks for the full one; a bush only leans aside. Don't warp the
+      sprites instead: it was tried and looked soft. A plant in an icon's
+      way, or whose group is left out, is hidden.
+    - `ZenGarden/ZenBrush.swift` — the mouse as a hand brushing through
+      the grass: a push along its way and out of it, by its speed, nothing
+      once it stops.
+    - `ZenGarden/ZenGrass.swift` — tall grass in clumps wherever the ground
+      is grass (`ZenStones.Ground`, icons' patches included): one sprite a
+      tuft, from a dozen textures in one atlas, 500 at most (each
+      costs about a microsecond of CPU a frame, still or not), each placed
+      from its cell of the screen so it stays as it is when icons move. A
+      breeze passes over them at the idle frame rate; those the mouse
+      brushes swing on a spring, the only ones stepped, at the full frame
+      rate until they settle (under 2 s).
     - `ZenGarden/ZenRake.swift` — the groove the mouse rakes: its path
-      stamped into a coarse texture (4 points a texel: nearness to the path
-      in red, freshness in green), uploaded only when it changes; the
-      shader draws the rake's tines as lines of equal nearness. A groove
-      fills in over 45 s, the fade written four times a second. Only
-      raking keeps the full frame rate.
+      stamped into a coarse texture (4 points a texel: nearness to the path),
+      uploaded only when it changes; the shader draws the rake's tines as
+      lines of equal nearness. A groove fills in over 45 s by sinking (its
+      nearness drops evenly, so it narrows until it closes), written four
+      times a second, and strokes meet by the greater nearness: keep the
+      nearness free of jumps between texels, which show as stray broken
+      lines. Only
+      raking, and plants still swinging, keep the full frame rate.
     - `ZenGarden/ZenLeaves.swift` — a maple leaf now and then (every
       40–110 s), falling seen from above: shrinking as it falls away from
       the eye, spinning and swaying, its shadow closing in; it lies a
-      minute or two and fades. A moving mouse brushes a lying leaf along.
+      minute or two and fades. A moving mouse brushes a lying leaf along;
+      one on the stream drifts away with it, at the idle frame rate.
       A falling or sliding leaf keeps the full frame rate.
       `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
       leaves' seed.
-      GPU time at 2880×1800 on an M1: about 6 ms a frame (the Mountains
-      5.0 in the same session; the sand's relief is a millisecond of
-      it); about 5% of a core at the idle frame rate; the field takes
-      about 12 ms each time the icons move.
+      GPU time at 2880×1800 on an M1: about 7.5 ms a frame (the Mountains
+      5.3 in the same session), 9.3 with 48 icons, for their tall grass;
+      about 6% of a core at the idle frame rate, some 15% while the mouse
+      moves. The garden takes about 0.4 s to draw when the theme starts,
+      and 30 ms each time the icons move.
 
 To add a theme: a folder in `Sources/SwayEngine/Themes/`, a class conforming
 to `Theme`, a case in `ThemeKind`; move a piece to `Shared/` once a second
