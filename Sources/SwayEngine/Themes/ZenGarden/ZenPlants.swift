@@ -1,11 +1,14 @@
 import AppKit
 import SpriteKit
+import simd
 
 /// The zen garden's plants, seen from above: a pine on the island,
 /// clipped bushes, ferns and grasses along the stream, and foliage
 /// reaching in from the corners. Each is drawn once, its shadow baked in,
 /// and sways a little about its foot at the idle frame rate; a clipped
-/// bush stands still. A plant an icon area comes under is hidden, and so
+/// bush stands still. The mouse pushes the foliage it brushes, which
+/// swings back: a net of springs over the sprite warps it, dropped once at
+/// rest. A plant an icon area comes under is hidden, and so
 /// is one whose group of stones is left out.
 final class ZenPlants {
     enum Tuning {
@@ -14,6 +17,13 @@ final class ZenPlants {
         static let scale: CGFloat = 2
         /// A sway is written once it moves a plant's tip this far, in points.
         static let step: CGFloat = 0.2
+        /// How far the mouse reaches, in points.
+        static let reach: Float = 78
+        /// A net's cell, in points, at least; and its cells across, at most.
+        static let cell: CGFloat = 26
+        static let mostCells = 14
+        /// Speed, in points per second, that asks for the full frame rate.
+        static let moving: Float = 6
     }
 
     enum Kind {
@@ -37,6 +47,18 @@ final class ZenPlants {
             }
         }
 
+        /// How far the mouse bends it at its rim, in points, and its
+        /// spring: the bigger the slower, a clipped bush stiff.
+        var spring: (bend: Float, stiffness: Float, damping: Float) {
+            switch self {
+            case .bush: (7, 110, 7)
+            case .pine: (27, 40, 3)
+            case .fern: (15, 55, 3.4)
+            case .grass: (15, 62, 3.4)
+            case .rosettes, .maple: (42, 30, 2.6)
+            }
+        }
+
         /// Its shadow's offset and blur, in points: longer the taller it stands.
         var shadow: (offset: CGFloat, blur: CGFloat) {
             switch self {
@@ -57,6 +79,52 @@ final class ZenPlants {
         let cover: CGRect
         let phase: CGFloat
         var written: CGFloat = .infinity
+        /// The net bent by the mouse, while it moves.
+        var net: Net?
+    }
+
+    /// A square net of springs over a sprite, held at its middle.
+    private struct Net {
+        let cells: Int
+        let side: Float
+        private var offsets: [SIMD2<Float>]
+        private var velocities: [SIMD2<Float>]
+        private let rest: [SIMD2<Float>]
+
+        init(side: CGFloat) {
+            cells = min(max(Int(side / Tuning.cell), 4), Tuning.mostCells)
+            self.side = Float(side)
+            let across = cells + 1
+            offsets = Array(repeating: .zero, count: across * across)
+            velocities = offsets
+            rest = (0..<(across * across)).map {
+                SIMD2(Float($0 % across), Float($0 / across)) / Float(across - 1)
+            }
+        }
+
+        /// - Returns: its fastest speed, and whether it is back at rest.
+        mutating func step(dt: Float, center: SIMD2<Float>, radius: Float, spring: (bend: Float, stiffness: Float, damping: Float),
+                           reach: Float, brush: ZenBrush) -> (speed: Float, isAtRest: Bool) {
+            var fastest: Float = 0, farthest: Float = 0
+            for i in rest.indices {
+                let arm = (rest[i] - 0.5) * side
+                // Stiffer near the foot, and nothing past the tips.
+                let give = min(simd_length(arm) / radius * 0.8 + 0.2, 1)
+                let push = brush.push(at: center + arm + offsets[i], radius: reach) * spring.bend * give * 1.8
+                velocities[i] += (spring.stiffness * (push - offsets[i]) - spring.damping * velocities[i]) * dt
+                offsets[i] += velocities[i] * dt
+                let far = simd_length(offsets[i])
+                if far > spring.bend { offsets[i] *= spring.bend / far }
+                fastest = max(fastest, simd_length(velocities[i]))
+                farthest = max(farthest, far)
+            }
+            return (fastest, farthest < 0.25 && fastest < 1.5)
+        }
+
+        var warp: SKWarpGeometryGrid {
+            SKWarpGeometryGrid(columns: cells, rows: cells, sourcePositions: rest,
+                               destinationPositions: rest.indices.map { rest[$0] + offsets[$0] / side })
+        }
     }
 
     private let node = SKNode()
@@ -117,10 +185,13 @@ final class ZenPlants {
         }
     }
 
-    /// Sways them in a slow breeze.
-    func update(time: CGFloat) {
+    /// Sways them in a slow breeze, and bends those the mouse brushes.
+    /// - Returns: whether one still swings enough to need the full frame rate.
+    func update(dt: CGFloat, time: CGFloat, brush: ZenBrush) -> Bool {
+        var isActive = false
         for index in plants.indices where !plants[index].sprite.isHidden {
             let plant = plants[index]
+            if bend(index, dt: Float(dt), brush: brush) { isActive = true }
             guard plant.kind.sway > 0 else { continue }
             let t = time + plant.phase
             // Gusts come and go over the garden.
@@ -130,5 +201,28 @@ final class ZenPlants {
             plant.sprite.zRotation = angle
             plants[index].written = angle
         }
+        return isActive
+    }
+
+    /// Steps a plant's net, made as the mouse first touches it and dropped at rest.
+    private func bend(_ index: Int, dt: Float, brush: ZenBrush) -> Bool {
+        let sprite = plants[index].sprite
+        let center = SIMD2(Float(sprite.position.x), Float(sprite.position.y))
+        let radius = Float(plants[index].radius)
+        // A small plant is brushed from less far.
+        let reach = min(Tuning.reach, radius + 22)
+        if plants[index].net == nil {
+            guard brush.reaches(center, radius: radius + reach * 0.6) else { return false }
+            plants[index].net = Net(side: sprite.size.width)
+        }
+        let (speed, isAtRest) = plants[index].net!.step(dt: dt, center: center, radius: radius,
+                                                        spring: plants[index].kind.spring, reach: reach, brush: brush)
+        if isAtRest, !brush.reaches(center, radius: radius + reach * 0.6) {
+            plants[index].net = nil
+            sprite.warpGeometry = nil
+            return false
+        }
+        sprite.warpGeometry = plants[index].net!.warp
+        return speed > Tuning.moving
     }
 }

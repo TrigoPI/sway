@@ -6,9 +6,11 @@ import simd
 /// sand in parallel lines, the desktop icons on patches of grass with
 /// rings raked around them, and a few stones of the garden's own, in beds
 /// of moss, where no icon is. A stream (`ZenStream`) winds down
-/// the left, among plants that sway a little (`ZenPlants`). The shade of leaves drifts over a corner. The
-/// mouse rakes a groove through the sand that fills in slowly (`ZenRake`);
-/// only raking keeps the full frame rate. Now and then a maple leaf falls
+/// the left, among plants (`ZenPlants`) that
+/// sway a little and bend as the mouse brushes them (`ZenBrush`). The shade
+/// of leaves drifts over a corner. The mouse rakes a groove through the
+/// sand that fills in slowly (`ZenRake`); only raking, and plants still
+/// swinging, keep the full frame rate. Now and then a maple leaf falls
 /// and lies on the sand a while (`ZenLeaves`); `SWAY_ZEN_EVENT=leaf` drops
 /// one at launch.
 ///
@@ -35,6 +37,7 @@ package final class ZenGardenTheme: Theme {
 
     private let rake = ZenRake()
     private let plants = ZenPlants()
+    private var brush = ZenBrush()
     /// Each launch drops its own leaves, but the same ones while
     /// `SWAY_TIME` is set, so a check sees the same each time.
     private let leaves = ZenLeaves(seed: ProcessInfo.processInfo.environment["SWAY_TIME"] != nil
@@ -75,10 +78,11 @@ package final class ZenGardenTheme: Theme {
         clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(clock)
         layOut(icons: obstacles)
-        plants.update(time: time)
+        brush.update(mouse: mouse, dt: dt)
+        let brushed = plants.update(dt: dt, time: time, brush: brush)
         let raking = rake.update(dt: dt, mouse: mouse)
         let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles, stream: stream)
-        return raking || falling
+        return raking || falling || brushed
     }
 
     /// Lays the garden out again around the icons, if they moved.
