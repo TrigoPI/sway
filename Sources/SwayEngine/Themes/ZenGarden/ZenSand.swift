@@ -24,6 +24,12 @@ enum ZenSand {
     #define ZONE (MOSS + \(rings) * S)
     #define LOW \(Double(ZenStones.range.lowerBound))
     #define HIGH \(Double(ZenStones.range.upperBound))
+    #define WATER_LOW \(Double(ZenStones.waterRange.lowerBound))
+    #define WATER_HIGH \(Double(ZenStones.waterRange.upperBound))
+    // The stream's speed, in points per second, and the seconds its
+    // ripples are carried before they start over.
+    #define FLOW \(Double(ZenStream.Tuning.speed))
+    #define CARRY 3.0
     #define TAU 6.2831853
     // The furrows' depth against their spacing, for the light.
     #define DEPTH 0.14
@@ -152,6 +158,41 @@ enum ZenSand {
         return col * (0.92 + 0.12 * tuft);
     }
 
+    // Two scales of ripples carried `by` points along the flow: a height
+    // and its slopes.
+    vec3 ripples(vec2 p, vec2 flow, float by, vec2 at) {
+        vec2 q = p - flow * by;
+        vec3 wide = noiseSlope(q / 13.0 + at);
+        vec3 fine = noiseSlope(q / 5.5 - at);
+        return vec3(wide.x * 0.6 + fine.x * 0.4, wide.yz * 0.55 + fine.yz * 0.45);
+    }
+
+    // The stream: `depth` points in from its edge, over a bed of pebbles.
+    vec3 stream(float depth, vec2 flow, vec2 p, float t) {
+        // Ripples drift with the flow; two takes a half turn apart, each
+        // faded out as it starts over, hide the seam.
+        float a = fract(t / CARRY);
+        float b = fract(t / CARRY + 0.5);
+        vec3 one = ripples(p, flow, (a - 0.5) * CARRY * FLOW, vec2(3.7, 8.1) + floor(t / CARRY) * 1.37);
+        vec3 two = ripples(p, flow, (b - 0.5) * CARRY * FLOW, vec2(-6.2, 2.4) + floor(t / CARRY + 0.5) * 1.91);
+        vec3 r = mix(one, two, abs(1.0 - 2.0 * a));
+        // The bed, bent by the ripples, sinks out of sight in the middle.
+        vec2 bed = p + r.yz * 2.0;
+        float pebble = noise1(bed / 4.5) * 0.6 + noise1(bed / 9.0 + 3.0) * 0.4;
+        vec3 floorColor = mix(vec3(0.33, 0.34, 0.27), vec3(0.62, 0.60, 0.50), smoothstep(0.25, 0.75, pebble));
+        float deep = smoothstep(0.0, 24.0, depth);
+        vec3 col = mix(floorColor * vec3(0.80, 0.95, 0.90), vec3(0.15, 0.36, 0.37), 0.30 + 0.55 * deep);
+        // The sky on the ripples: soft on their lit sides, bright on a few.
+        float lit = dot(r.yz, vec2(-0.66, 0.75));
+        col += vec3(0.30, 0.38, 0.40) * smoothstep(0.1, 1.5, lit) * 0.55;
+        col += vec3(0.85, 0.92, 0.92) * smoothstep(1.25, 1.9, lit) * 0.45;
+        // The bank's shade on the water, and a pale line where it laps.
+        col *= mix(0.62, 1.0, smoothstep(0.0, 6.0, depth));
+        float lap = noise1(p / 11.0 + vec2(0.0, t * 0.25)) * smoothstep(2.6, 0.4, abs(depth - 2.2 - r.x * 1.8));
+        col += vec3(0.26, 0.30, 0.28) * lap;
+        return col;
+    }
+
     // Shade of leaves over the top right corner, drifting in a breeze.
     float dapple(vec2 p, vec2 size, float t) {
         vec2 corner = vec2(size.x, size.y);
@@ -206,15 +247,22 @@ enum ZenSand {
         vec3 col = sand(h, slope, p);
 
         if (d < MOSS + 14.0) {
-            // The stone's shadow falls to the bottom right.
+            // Grass, its edge ragged.
+            float edge = MOSS - 2.0 + 3.0 * (noise1(p / 7.0) - 0.5) * 2.0;
+            float mossCover = 1.0 - smoothstep(edge - pix, edge + pix, d);
+            col = mix(col, moss(p), mossCover);
+            // The stream between its banks.
+            vec4 water = texture2D(u_water, v_tex_coord);
+            float shore = mix(WATER_LOW, WATER_HIGH, water.r);
+            if (shore < 1.0) {
+                vec3 wet = stream(max(-shore, 0.0), water.gb * 2.0 - 1.0, p, u_t);
+                col = mix(col, wet, 1.0 - smoothstep(-pix, pix, shore));
+            }
+            // A stone's shadow falls to the bottom right.
             vec2 towardLight = vec2(-7.0, 7.0) / u_size;
             float shadowAt = mix(LOW, HIGH, texture2D(u_texture, v_tex_coord + towardLight).r);
             float shadow = 1.0 - smoothstep(-6.0, 8.0, shadowAt);
             col *= 1.0 - 0.28 * shadow;
-            // Moss, its edge ragged.
-            float edge = MOSS - 2.0 + 3.0 * (noise1(p / 7.0) - 0.5) * 2.0;
-            float mossCover = 1.0 - smoothstep(edge - pix, edge + pix, d);
-            col = mix(col, moss(p) * (1.0 - 0.3 * shadow), mossCover);
             float rock = 1.0 - smoothstep(-pix, pix, d);
             col = mix(col, stone(d, away, p), rock);
         }
