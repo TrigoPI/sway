@@ -428,11 +428,26 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       random and wraps every day, at the idle frame rate. Each icon
       stands on a patch of grass, with no stone (the field is held above
       the stone's and its shadow's reach there); the stones are a few of
-      the garden's own, in groups left out when an icon comes near
-      (`ZenStones.stones`). Their field (the distance to the nearest stone,
+      the garden's own (an island ringed with rocks, a group of three), in
+      groups left out when an icon comes near (`ZenStones.Group`), and
+      rocks along the stream. Their field (the distance to the nearest stone,
       stones melted by a smooth minimum so close ones share their rings,
       and the direction away, for the light) is worked out on the CPU into
       a texture at half resolution only when the icons move.
+    - `ZenGarden/ZenStream.swift` — the stream winding down the left: its
+      course (a curve through shares of the screen), worked out once per
+      screen into `ZenStones.Course` (the distance to the water's edge and
+      the way it flows, a second texture for the shader). Its banks are
+      grass in the stones' field, so the rings follow them; an icon's
+      grass pushes the water back, and may cut the stream. The shader
+      carries two takes of its ripples along the flow, each faded out as
+      it starts over, on the idle frame rate.
+    - `ZenGarden/ZenPlants.swift` + `ZenPlantArt.swift` — a pine on the
+      island, clipped bushes, ferns and grasses, foliage reaching in from
+      three edges (a maple, leafy rosettes): sprites drawn once from many
+      small strokes lit like the sand, their shadow baked in, swaying at
+      the idle frame rate (a write only once it shows). One in an icon's
+      way, or whose group is left out, is hidden.
     - `ZenGarden/ZenRake.swift` — the groove the mouse rakes: its path
       stamped into a coarse texture (4 points a texel: nearness to the path),
       uploaded only when it changes; the shader draws the rake's tines as
@@ -445,7 +460,8 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
     - `ZenGarden/ZenLeaves.swift` — a maple leaf now and then (every
       40–110 s), falling seen from above: shrinking as it falls away from
       the eye, spinning and swaying, its shadow closing in; it lies a
-      minute or two and fades. A moving mouse brushes a lying leaf along.
+      minute or two and fades. A moving mouse brushes a lying leaf along;
+      one on the stream drifts away with it, at the idle frame rate.
       A falling or sliding leaf keeps the full frame rate.
       `SWAY_ZEN_EVENT=leaf` drops one at launch; `SWAY_TIME` fixes the
       leaves' seed.

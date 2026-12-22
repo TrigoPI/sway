@@ -144,7 +144,8 @@ enum ZenStones {
                     let p = CGPoint(x: (CGFloat(column) + 0.5) * step, y: (CGFloat(row) + 0.5) * step)
                     let water = stream.water(at: p)
                     let i = row * width + column
-                    distances[i] = water.distance + (water.distance < 60 ? ZenStream.Tuning.wander * outlineNoise(p) : 0)
+                    distances[i] = water.distance
+                        + ZenStream.Tuning.wander * exp(-max(water.distance, 0) / 40) * outlineNoise(p)
                     directions[i * 2] = byte(water.direction.dx * 0.5 + 0.5)
                     directions[i * 2 + 1] = byte(water.direction.dy * 0.5 + 0.5)
                 }

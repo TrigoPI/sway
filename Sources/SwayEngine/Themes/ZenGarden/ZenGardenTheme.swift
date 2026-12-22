@@ -5,7 +5,8 @@ import simd
 /// A zen garden seen from above, at the screen's full resolution: raked
 /// sand in parallel lines, the desktop icons on patches of grass with
 /// rings raked around them, and a few stones of the garden's own, in beds
-/// of moss, where no icon is. The shade of leaves drifts over a corner. The
+/// of moss, where no icon is. A stream (`ZenStream`) winds down
+/// the left, among plants that sway a little (`ZenPlants`). The shade of leaves drifts over a corner. The
 /// mouse rakes a groove through the sand that fills in slowly (`ZenRake`);
 /// only raking keeps the full frame rate. Now and then a maple leaf falls
 /// and lies on the sand a while (`ZenLeaves`); `SWAY_ZEN_EVENT=leaf` drops
@@ -33,6 +34,7 @@ package final class ZenGardenTheme: Theme {
     private var clock = Double.random(in: 0..<3_600)
 
     private let rake = ZenRake()
+    private let plants = ZenPlants()
     /// Each launch drops its own leaves, but the same ones while
     /// `SWAY_TIME` is set, so a check sees the same each time.
     private let leaves = ZenLeaves(seed: ProcessInfo.processInfo.environment["SWAY_TIME"] != nil
@@ -61,6 +63,7 @@ package final class ZenGardenTheme: Theme {
         ])
         scene.addChild(sprite)
         garden = sprite
+        plants.build(in: scene, size: size, stream: stream, zPosition: 2)
         layOut(icons: [])
         leaves.build(in: scene, size: size, zPosition: 1)
         if ProcessInfo.processInfo.environment["SWAY_ZEN_EVENT"] == "leaf" {
@@ -72,8 +75,9 @@ package final class ZenGardenTheme: Theme {
         clock = (clock + Double(dt)).truncatingRemainder(dividingBy: Tuning.clockWrap)
         timeUniform.floatValue = Float(clock)
         layOut(icons: obstacles)
+        plants.update(time: time)
         let raking = rake.update(dt: dt, mouse: mouse)
-        let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles)
+        let falling = leaves.update(dt: dt, mouse: mouse, icons: obstacles, stream: stream)
         return raking || falling
     }
 
@@ -86,5 +90,6 @@ package final class ZenGardenTheme: Theme {
         garden.texture = textures.field
         garden.size = size
         waterUniform.textureValue = textures.water
+        plants.layOut(icons: icons, size: size)
     }
 }

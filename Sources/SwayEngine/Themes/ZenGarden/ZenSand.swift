@@ -175,7 +175,9 @@ enum ZenSand {
         float b = fract(t / CARRY + 0.5);
         vec3 one = ripples(p, flow, (a - 0.5) * CARRY * FLOW, vec2(3.7, 8.1) + floor(t / CARRY) * 1.37);
         vec3 two = ripples(p, flow, (b - 0.5) * CARRY * FLOW, vec2(-6.2, 2.4) + floor(t / CARRY + 0.5) * 1.91);
-        vec3 r = mix(one, two, abs(1.0 - 2.0 * a));
+        float w = abs(1.0 - 2.0 * a);
+        // Two unlike takes average out: keep their strength, or it pulses.
+        vec3 r = mix(one, two, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
         // The bed, bent by the ripples, sinks out of sight in the middle.
         vec2 bed = p + r.yz * 2.0;
         float pebble = noise1(bed / 4.5) * 0.6 + noise1(bed / 9.0 + 3.0) * 0.4;
@@ -248,7 +250,7 @@ enum ZenSand {
 
         if (d < MOSS + 14.0) {
             // Grass, its edge ragged.
-            float edge = MOSS - 2.0 + 3.0 * (noise1(p / 7.0) - 0.5) * 2.0;
+            float edge = MOSS - 2.0 + 2.0 * (noise1(p / 7.0) - 0.5) * 2.0;
             float mossCover = 1.0 - smoothstep(edge - pix, edge + pix, d);
             col = mix(col, moss(p), mossCover);
             // The stream between its banks.
