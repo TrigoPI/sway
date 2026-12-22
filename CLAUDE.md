@@ -22,6 +22,9 @@ camera extension, `SwayCamExtension`). SwiftPM only compiles the last two;
       (macOS also sends `didChangeScreenParameters` for nothing); opens
       `.sway` files; shows the Sway window when the app is opened again and
       at the very first launch (`swayWindowIntroduced`).
+    - `SettingsMigration.swift` — copies the settings once from the bundle
+      identifier used up to 0.15 (`local.sway.Sway`); runs first in
+      `main.swift`, before anything reads a setting.
     - `AppModel.swift` — what the user chose and what can be done about it
       (the aesthetic, the web themes, the weather, the icon areas'
       outlines; install, reload, trash a web theme, set the place), an
@@ -549,6 +552,9 @@ can drop.
   Mach service name with its app group). Ad-hoc signing does not load an
   extension.
 - `Resources/Info.plist` — bundle metadata, the `.sway` type and the **version**.
+- `Resources/Sway.entitlements` — what the hardened runtime lets Sway do
+  (Apple Events, location); a new protected resource needs its entitlement
+  here, or macOS refuses it without asking the user.
 - `Resources/WebThemes/` — the web themes Sway ships (Image, Shader, Dots),
   copied into the app by `build-app.sh` with `THEMES.md`.
 - `Resources/SwayCam/`, `Resources/SwayCamExtension/` — the Info.plist and
@@ -630,5 +636,8 @@ GitHub flow on https://github.com/TrigoPI/sway:
   already exists. Pushes that only touch Markdown files don't run it at all.
 - `.github/workflows/check.yml` builds every pull request to `main` and warns
   when the version is already released (merging would publish nothing).
-- The app is ad-hoc signed, not notarized. Package with `ditto -c -k
-  --keepParent` so the zip keeps the signature.
+- Releases are signed with a Developer ID and notarized by `build-app.sh`,
+  from the repository secrets listed in README.md; without them the release
+  workflow fails rather than publish an unsigned app. Local builds and pull
+  requests are ad-hoc signed, with the same hardened runtime. Package with
+  `ditto -c -k --keepParent` so the zip keeps the signature.

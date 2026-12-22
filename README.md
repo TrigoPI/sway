@@ -31,14 +31,7 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 1. Download `Sway-<version>.zip` from the
    [latest release](https://github.com/TrigoPI/sway/releases/latest) and unzip it.
 2. Move `Sway.app` to `/Applications`.
-3. Sway is not notarized yet, so macOS blocks the first launch. Either
-   right-click the app and choose **Open**, or run:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Sway.app
-   ```
-
-4. On first launch, allow Sway to control Finder: it reads where your desktop
+3. On first launch, allow Sway to control Finder: it reads where your desktop
    icons are.
 
 ## Build
@@ -48,7 +41,24 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 open build/Sway.app
 ```
 
-This builds a universal app at `build/Sway.app` and a zip next to it.
+This builds a universal app at `build/Sway.app` and a zip next to it, signed
+for this Mac only.
+
+## Signing
+
+Releases are signed with a Developer ID and notarized by Apple. The release
+workflow needs these repository secrets, and fails without them:
+
+| Secret | What it is |
+|---|---|
+| `DEVELOPER_ID_P12` | The *Developer ID Application* certificate and its private key, exported from Keychain Access as a `.p12`, in base64 |
+| `DEVELOPER_ID_P12_PASSWORD` | The password chosen for that export |
+| `NOTARY_KEY` | The contents of an App Store Connect API key (`.p8`, a team key) |
+| `NOTARY_KEY_ID` | That key's ID |
+| `NOTARY_ISSUER` | The issuer ID shown above the keys |
+
+To do the same on your Mac, see the variables at the top of
+`scripts/build-app.sh`.
 
 ## Contributing and releases
 
